@@ -889,6 +889,88 @@
   color: #1976d2;
   font-weight: bold;
 }
+
+/* ===== Sezone: postavitev in letno poročilo ===== */
+#seasons-section .seasons-layout { display: flex; flex-direction: column; gap: 16px; max-width: 1400px; margin: 0 auto; }
+#seasons-section .seasons-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+#seasons-section .card h3 { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+#seasons-section .season-card-sub { font-size: 12px; font-weight: 400; color: #64748b; }
+#seasons-section details.seasons-tool > summary {
+  list-style: none; cursor: pointer; padding: 12px 14px; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+  font-weight: 600; font-size: 15px; border-radius: 12px; user-select: none;
+}
+#seasons-section details.seasons-tool > summary::-webkit-details-marker { display: none; }
+#seasons-section details.seasons-tool > summary::before { content: '▸'; color: #64748b; transition: transform .15s; display: inline-block; }
+#seasons-section details.seasons-tool[open] > summary::before { transform: rotate(90deg); }
+#seasons-section details.seasons-tool[open] > summary { border-bottom: 1px solid var(--border); border-radius: 12px 12px 0 0; }
+#seasons-section details.seasons-tool > summary:hover { background: #f8fafc; }
+#seasons-section .seasons-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+#seasons-section .sr-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #475569; min-width: 170px; flex: 0 1 220px; }
+#seasons-section .sr-field-wide { flex: 1 1 260px; }
+#seasons-section .sr-field > span { font-weight: 600; }
+#seasons-section .sr-field select, #seasons-section .sr-field input { margin-top: 0; font-size: 14px; color: #0f172a; }
+#seasons-section .sr-check { display: flex; align-items: center; gap: 6px; font-size: 14px; padding-bottom: 8px; }
+#seasons-section .sr-check input { width: auto; }
+
+.season-report-card .sr-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; padding: 12px; background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; }
+.season-report-card .sr-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+.season-report-card .sr-actions .btn { white-space: nowrap; }
+.season-report-card .sr-intro { font-size: 13px; color: #64748b; margin: 10px 2px 6px; }
+.season-report-card .sr-section-title { font-size: 15px; font-weight: 700; color: #0f172a; margin: 20px 0 2px; }
+.season-report-card .sr-section-sub { font-size: 12px; color: #64748b; margin: 0 0 10px; }
+.season-report-card .sr-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.season-report-card .sr-kpi { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; background: #fff; border-left-width: 4px; }
+.season-report-card .sr-kpi-label { font-size: 12px; color: #475569; font-weight: 600; }
+.season-report-card .sr-kpi-value { font-size: 24px; font-weight: 700; margin: 4px 0 2px; font-variant-numeric: tabular-nums; color: #0f172a; }
+.season-report-card .sr-kpi-sub { font-size: 12px; color: #64748b; line-height: 1.45; }
+.season-report-card .sr-kpi-blue { border-left-color: #38bdf8; }
+.season-report-card .sr-kpi-green { border-left-color: #22c55e; }
+.season-report-card .sr-kpi-amber { border-left-color: #f59e0b; }
+.season-report-card .sr-kpi-violet { border-left-color: #a855f7; }
+.season-report-card .sr-kpi-red { border-left-color: #ef4444; }
+.season-report-card .sr-kpi-strong .sr-kpi-value { color: #047857; }
+.season-report-card .sr-kpi-result.pos { border-left-color: #16a34a; background: #f0fdf4; }
+.season-report-card .sr-kpi-result.neg { border-left-color: #dc2626; background: #fef2f2; }
+.season-report-card .sr-kpi-result.pos .sr-kpi-value { color: #166534; }
+.season-report-card .sr-kpi-result.neg .sr-kpi-value { color: #991b1b; }
+.season-report-card .sr-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--border); border-radius: 10px; margin-bottom: 8px; }
+.season-report-card .sr-table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 720px; }
+.season-report-card .sr-table th, .season-report-card .sr-table td { border: 0; border-bottom: 1px solid #eef2f7; padding: 7px 10px; }
+.season-report-card .sr-table thead th { background: #f1f5f9; color: #334155; font-size: 12px; text-align: left; position: sticky; top: 0; }
+.season-report-card .sr-table tbody tr:hover { background: #f8fafc; }
+.season-report-card .sr-table tfoot td { font-weight: 700; background: #f8fafc; border-top: 2px solid #cbd5e1; border-bottom: 0; }
+.season-report-card .sr-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.season-report-card .sr-table .nowrap { white-space: nowrap; }
+.season-report-card .sr-table .strong { font-weight: 600; }
+.season-report-card .pos { color: #166534; }
+.season-report-card .neg { color: #991b1b; }
+.season-report-card .sr-expected td { color: #1d4ed8; background: #eff6ff; }
+.season-report-card .sr-src { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 999px; font-weight: 600; }
+.season-report-card .sr-src-obracun { background: #dcfce7; color: #166534; }
+.season-report-card .sr-src-izracun { background: #fef3c7; color: #92400e; }
+.season-report-card .sr-src-projekcija { background: #dbeafe; color: #1d4ed8; }
+.season-report-card .sr-status { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 999px; font-weight: 600; }
+.season-report-card .sr-status-done { background: #dcfce7; color: #166534; }
+.season-report-card .sr-status-running { background: #fef3c7; color: #92400e; }
+.season-report-card .sr-status-future { background: #e2e8f0; color: #475569; }
+.season-report-card .sr-notes { margin-top: 14px; font-size: 13px; color: #475569; }
+.season-report-card .sr-notes summary { cursor: pointer; font-weight: 600; color: #334155; }
+.season-report-card .sr-notes p { line-height: 1.55; margin: 8px 0 0; }
+
+@media (max-width: 900px) {
+  #seasons-section .seasons-cols { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  #seasons-section .sr-field, #seasons-section .sr-field-wide { flex: 1 1 100%; min-width: 0; }
+  .season-report-card .sr-actions { margin-left: 0; width: 100%; }
+  .season-report-card .sr-actions .btn { flex: 1 1 0; }
+  .season-report-card .sr-kpis { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .season-report-card .sr-kpi { padding: 10px; }
+  .season-report-card .sr-kpi-value { font-size: 19px; }
+}
+@media (max-width: 400px) {
+  .season-report-card .sr-kpis { grid-template-columns: 1fr; }
+}
 </style>
 </head>
 <body>
@@ -1148,105 +1230,115 @@
 
   <!-- Sezone in letna poročila -->
   <div class="admin-section" id="seasons-section">
-    <div class="grid">
-      <div class="card">
-        <h3>Nova sezona</h3>
+    <div class="seasons-layout">
+      <div class="card season-report-card">
+        <h3>Letno poročilo <span class="season-card-sub">udeležba in finance sezone</span></h3>
         <div class="inner">
-          <div class="row" style="flex-wrap:wrap;gap:8px;align-items:center">
-            <input type="text" id="newSeasonName" placeholder="Naziv (npr. 2026/27)" style="min-width:200px">
-            <label style="display:flex;align-items:center;gap:6px">Od <input type="date" id="newSeasonDateFrom"></label>
-            <label style="display:flex;align-items:center;gap:6px">Do <input type="date" id="newSeasonDateTo"></label>
-            <label style="display:flex;align-items:center;gap:6px" title="Obračunski meseci so vedno začetek sezone in +4 mesece; to polje je informativno">
-              Zamik (info)
-              <select id="newSeasonInvoiceOffset" style="padding:4px 6px">
+          <div class="sr-toolbar">
+            <label class="sr-field">
+              <span>Sezona</span>
+              <select id="seasonReportSelect">
+                <option value="">Izberi sezono</option>
+              </select>
+            </label>
+            <label class="sr-field">
+              <span>Finance</span>
+              <select id="seasonReportFinanceMode" title="Stanje danes: obračuni do vključno tekočega meseca in stroški teh mesecev. Projekcija: pretekli meseci iz obračunov, prihodnji po projekciji, stroški cele sezone.">
+                <option value="live">Stanje danes</option>
+                <option value="projection">Projekcija (konec sezone)</option>
+              </select>
+            </label>
+            <label class="sr-field">
+              <span>Udeležba šteje</span>
+              <select id="seasonReportAttendanceScope" title="Skupni delež je vedno vsota prisotnih / vsota možnih (uteženo). Za primerjavo z OLY mesečno tabelo izberite Samo OLY.">
+                <option value="all">Vsi plavalci (dodeljeni terminom)</option>
+                <option value="oly">Samo OLY plavalci</option>
+              </select>
+            </label>
+            <div class="sr-actions">
+              <button type="button" class="btn ok" id="generateSeasonReportBtn">Izračunaj poročilo</button>
+              <button type="button" class="btn pri" id="seasonReportPdfBtn" title="Podrobno finančno poročilo sezone (povzetek, mesečni izkaz, OLY, udeležba)">Prenesi PDF</button>
+            </div>
+          </div>
+          <p class="sr-intro">
+            Pretekli meseci iz <strong>obračunov</strong> (PDF za računovodstvo), prihodnji po <strong>projekciji</strong>.
+            Udeležba šteje izvedene termine do danes. Jutranji: začetek pred 12:00.
+          </p>
+          <div id="seasonReportOutput"></div>
+        </div>
+      </div>
+
+      <div class="seasons-cols">
+        <div class="card">
+          <h3>Seznam sezon</h3>
+          <div class="inner" id="seasonsListContainer">
+            <p class="muted">Nalaganje …</p>
+          </div>
+        </div>
+        <div class="card" id="seasonSetupCard">
+          <h3>Priprava sezone <span class="season-card-sub">korak za korakom</span></h3>
+          <div class="inner">
+            <p class="muted" style="font-size:13px;margin:0 0 12px">
+              Ob začetku nove sezone sledite vrstnemu redu spodaj. Kljukice lahko označite ročno ali jih sistem predlaga glede na podatke v bazi.
+              Po kopiranju terminov ne pozabite dodeliti plavalcev in trenerjev (to se ne prenese samodejno).
+            </p>
+            <div id="seasonSetupSeasonNote" class="season-setup-season-note">Sezona: …</div>
+            <div id="seasonSetupChecklist">
+              <p class="muted">Nalaganje …</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <details class="card seasons-tool">
+        <summary><span>Nova sezona</span><span class="season-card-sub">ustvari novo obdobje</span></summary>
+        <div class="inner">
+          <div class="seasons-form">
+            <label class="sr-field sr-field-wide"><span>Naziv</span><input type="text" id="newSeasonName" placeholder="npr. 2027/28"></label>
+            <label class="sr-field"><span>Od</span><input type="date" id="newSeasonDateFrom"></label>
+            <label class="sr-field"><span>Do</span><input type="date" id="newSeasonDateTo"></label>
+            <label class="sr-field" title="Obračunski meseci so vedno začetek sezone in +4 mesece; to polje je informativno">
+              <span>Zamik (info)</span>
+              <select id="newSeasonInvoiceOffset">
                 <option value="0" selected>0 (isti mesec)</option>
                 <option value="1">1 mesec</option>
                 <option value="2">2 meseca</option>
               </select>
             </label>
-            <label style="display:flex;align-items:center;gap:6px" title="Vadnina v prvem mesecu sezone (npr. od 15. = 1/2)">
-              Začetek
-              <select id="newSeasonStartFeeFactor" style="padding:4px 6px">
-                <option value="1">polna</option>
+            <label class="sr-field" title="Vadnina v prvem mesecu sezone (npr. od 15. = 1/2)">
+              <span>Začetni mesec</span>
+              <select id="newSeasonStartFeeFactor">
+                <option value="1">polna vadnina</option>
                 <option value="0.5" selected>1/2</option>
                 <option value="0.25">1/4</option>
               </select>
             </label>
-            <label style="display:flex;align-items:center;gap:6px" title="Vadnina v zadnjem mesecu sezone (npr. do 15. = 1/2)">
-              Konec
-              <select id="newSeasonEndFeeFactor" style="padding:4px 6px">
-                <option value="1">polna</option>
+            <label class="sr-field" title="Vadnina v zadnjem mesecu sezone (npr. do 15. = 1/2)">
+              <span>Zadnji mesec</span>
+              <select id="newSeasonEndFeeFactor">
+                <option value="1">polna vadnina</option>
                 <option value="0.5" selected>1/2</option>
                 <option value="0.25">1/4</option>
               </select>
             </label>
-            <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="newSeasonIsActive"> Aktivna</label>
+            <label class="sr-check"><input type="checkbox" id="newSeasonIsActive"> Aktivna</label>
             <button type="button" class="btn pri" id="addSeasonBtn">Shrani sezono</button>
           </div>
           <p class="muted" style="margin-top:12px;font-size:13px">Sezona lahko začne v <strong>poljubnem mesecu</strong>. Obračun: 1. mesec = začetek sezone (mesečni lahko 1/2), 2. obrok = 4 mesece kasneje. Članarina gre z 1. obračunom.</p>
         </div>
-      </div>
-      <div class="card" id="seasonSetupCard">
-        <h3>Priprava sezone — voden korak za korakom</h3>
+      </details>
+
+      <details class="card seasons-tool" id="copyTermsCard">
+        <summary><span>Kopiraj termine v drugo sezono</span><span class="season-card-sub">plavalci in trenerji se ne prenesejo</span></summary>
         <div class="inner">
-          <p class="muted" style="font-size:13px;margin-bottom:12px">
-            Ob začetku nove sezone sledite vrstnemu redu spodaj. Kljukice lahko označite ročno ali jih sistem predlaga glede na podatke v bazi.
-            Po kopiranju terminov ne pozabite dodeliti plavalcev in trenerjev (to se ne prenese samodejno).
-          </p>
-          <div id="seasonSetupSeasonNote" class="season-setup-season-note">Sezona: …</div>
-          <div id="seasonSetupChecklist">
-            <p class="muted">Nalaganje …</p>
-          </div>
-        </div>
-      </div>
-      <div class="card" id="copyTermsCard">
-        <h3>Kopiraj termine v drugo sezono</h3>
-        <div class="inner">
-          <p class="muted" style="font-size:13px;margin-bottom:12px">Ustvari nove termine z novimi ID-ji, enakim dnem in uro, datuma od/do iz <strong>ciljne</strong> sezone. Plavalci in trenerji <strong>se ne</strong> prenesejo.</p>
-          <div class="row" style="flex-wrap:wrap;gap:12px;align-items:center">
-            <label>Izvorno: <select id="copyTermsSourceSeason" style="min-width:220px"></select></label>
-            <label>Ciljno: <select id="copyTermsTargetSeason" style="min-width:220px"></select></label>
+          <p class="muted" style="font-size:13px;margin:0 0 12px">Ustvari nove termine z novimi ID-ji, enakim dnem in uro, datuma od/do iz <strong>ciljne</strong> sezone. Plavalci in trenerji <strong>se ne</strong> prenesejo.</p>
+          <div class="seasons-form">
+            <label class="sr-field sr-field-wide"><span>Izvorna sezona</span><select id="copyTermsSourceSeason"></select></label>
+            <label class="sr-field sr-field-wide"><span>Ciljna sezona</span><select id="copyTermsTargetSeason"></select></label>
             <button type="button" class="btn ok" id="copyTermsBetweenSeasonsBtn">Kopiraj termine</button>
           </div>
         </div>
-      </div>
-      <div class="card">
-        <h3>Seznam sezon</h3>
-        <div class="inner" id="seasonsListContainer">
-          <p class="muted">Nalaganje …</p>
-        </div>
-      </div>
-      <div class="card" style="grid-column: 1 / -1; max-width:100%">
-        <h3>Letno poročilo (udeležba in bilanca vadnin)</h3>
-        <div class="inner">
-          <div class="row" style="flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:16px">
-            <label>Sezona:
-              <select id="seasonReportSelect" style="min-width:280px">
-                <option value="">Izberi sezono</option>
-              </select>
-            </label>
-            <label>Udeležba šteje:
-              <select id="seasonReportAttendanceScope" style="min-width:320px" title="Skupni delež je vedno vsota prisotnih / vsota možnih (uteženo). Za primerjavo z OLY mesečno tabelo izberite Samo OLY.">
-                <option value="all">Vsi plavalci (dodeljeni terminom sezone)</option>
-                <option value="oly">Samo OLY (vadninski zapisi z OLY v obdobju sezone)</option>
-              </select>
-            </label>
-            <label>Finance:
-              <select id="seasonReportFinanceMode" style="min-width:240px" title="Stanje danes: obračuni do vključno tekočega meseca in stroški teh mesecev. Projekcija: pretekli meseci iz obračunov, prihodnji po projekciji, stroški cele sezone.">
-                <option value="live">Stanje danes (do tekočega meseca)</option>
-                <option value="projection">Projekcija (konec sezone)</option>
-              </select>
-            </label>
-            <button type="button" class="btn ok" id="generateSeasonReportBtn">Izračunaj poročilo</button>
-          </div>
-          <p class="muted" style="font-size:13px;margin-bottom:12px">
-            <strong>Jutranji treningi:</strong> začetek termina pred 12:00. <strong>Popoldanski:</strong> od 12:00 naprej.
-            <strong>Udeležba:</strong> prisotni in možni se štejeta za iste kombinacije dan + termin sezone + plavalec z dodeljenim terminom (označena prisotnost).
-            <strong>Finance:</strong> pretekli meseci iz obračunov (PDF za računovodstvo), prihodnji po projekciji — preklop med <strong>stanjem danes</strong> in <strong>projekcijo za konec sezone</strong>.
-          </p>
-          <div id="seasonReportOutput"></div>
-        </div>
-      </div>
+      </details>
     </div>
   </div>
 
