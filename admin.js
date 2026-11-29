@@ -1557,30 +1557,35 @@ document.addEventListener('DOMContentLoaded', async () => {
     function getSwimmerPlanFeeInfo(swimmerId, seasonId, termCount, paymentPlan, season, month, year) {
         const base = getDefaultSwimmerFeeByTermCount(termCount, paymentPlan);
         const months = PLAN_PRICE_MONTHS[paymentPlan] || 0;
-        const none = { fee: base, base, missed: 0, months };
+        const none = { fee: base, base, missed: 0, absence: 0, months };
         if (!swimmerId || !season || !months || !(base > 0) || isShortSeason(season)) return none;
-        const start = getSwimmerSeasonStartPeriod(swimmerId, seasonId || season.id);
-        if (!start) return none;
+        const sid = seasonId || season.id;
         const { billing1, billing2 } = getSeasonBillingSchedule(season);
         const b2v = yearMonthValue(billing2.year, billing2.month);
+        const secondInstallment = paymentPlan === 'two_installments' && yearMonthValue(year, month) >= b2v;
         let from = billing1;
         let toV = Infinity;
         if (paymentPlan === 'two_installments') {
-            if (yearMonthValue(year, month) >= b2v) from = billing2;
+            if (secondInstallment) from = billing2;
             else toV = b2v;
         }
-        const startV = yearMonthValue(start.year, start.month);
         let missed = 0;
-        let cur = { ...from };
-        for (let i = 0; i < 24; i++) {
-            const v = yearMonthValue(cur.year, cur.month);
-            if (v >= startV || v >= toV) break;
-            if (isMonthInSeason(cur.month, cur.year, season)) missed += getSeasonMonthFeeFactor(season, cur.month, cur.year);
-            cur = addCalendarMonths(cur.month, cur.year, 1);
+        const start = getSwimmerSeasonStartPeriod(swimmerId, sid);
+        if (start) {
+            const startV = yearMonthValue(start.year, start.month);
+            let cur = { ...from };
+            for (let i = 0; i < 24; i++) {
+                const v = yearMonthValue(cur.year, cur.month);
+                if (v >= startV || v >= toV) break;
+                if (isMonthInSeason(cur.month, cur.year, season)) missed += getSeasonMonthFeeFactor(season, cur.month, cur.year);
+                cur = addCalendarMonths(cur.month, cur.year, 1);
+            }
         }
-        if (!(missed > 0)) return none;
-        const fee = Math.max(0, Math.round(base - missed * base / months));
-        return { fee, base, missed, months };
+        // Odsotnost (npr. operacija) se odšteje pri 2. obroku
+        const absence = secondInstallment ? getSwimmerAbsenceMonths(swimmerId, sid) : 0;
+        if (!(missed > 0) && !(absence > 0)) return none;
+        const fee = Math.max(0, Math.round(base - (missed + absence) * base / months));
+        return { fee, base, missed, absence, months };
     }
 
     /** Shranjen znesek pri obrokih/enkratnem ni pravi znesek načina (0, mesečna vadnina ali polna cena ob kasnejšem začetku) */
@@ -1588,14 +1593,20 @@ document.addEventListener('DOMContentLoaded', async () => {
         const s = Number(stored) || 0;
         if (s === 0) return true;
         if (s === getDefaultSwimmerFeeByTermCount(termCount, 'monthly')) return true;
-        return info.missed > 0 && s === info.base;
+        return ((info?.missed || 0) + (info?.absence || 0)) > 0 && s === info.base;
     }
 
     /** Opis sorazmernega zneska, npr. »sorazmerno 7,5 / 9 mes.« */
     function formatPlanProrationNote(info) {
-        if (!info || !(info.missed > 0)) return '';
+        const missed = info?.missed || 0;
+        const absence = info?.absence || 0;
+        if (!(missed + absence > 0)) return '';
         const fmt = (n) => String(Math.round(n * 10) / 10).replace('.', ',');
-        return `sorazmerno ${fmt(info.months - info.missed)} / ${fmt(info.months)} mes. (polna ${info.base} €)`;
+        const used = Math.max(0, info.months - missed - absence);
+        const parts = [];
+        if (missed > 0) parts.push(`zamujeno ${fmt(missed)}`);
+        if (absence > 0) parts.push(`odsotnost ${fmt(absence)}`);
+        return `sorazmerno ${fmt(used)} / ${fmt(info.months)} mes. (${parts.join(', ')}; polna ${info.base} €)`;
     }
 
     const EMPTY_BILLING_RECORD = {
@@ -1604,7 +1615,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         membership_charged_year: null,
         billing_start_month: null,
         billing_start_year: null,
-        billing_only: false
+        billing_only: false,
+        absence_months: 0,
+        absence_note: null
     };
 
     function getSwimmerSeasonBillingRecord(swimmerId, seasonId) {
@@ -1666,7 +1679,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                 : current.billing_start_year,
             billing_only: patch.billing_only !== undefined
                 ? !!patch.billing_only
-                : !!current.billing_only
+                : !!current.billing_only,
+            absence_months: patch.absence_months !== undefined
+                ? (Number(patch.absence_months) || 0)
+                : (Number(current.absence_months) || 0),
+            absence_note: patch.absence_note !== undefined
+                ? (patch.absence_note || null)
+                : (current.absence_note || null)
         };
         try {
             const payload = {
@@ -1680,6 +1699,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                 billing_start_year: next.billing_start_year,
                 billing_only: next.billing_only
             };
+            // Odsotnost samo, ko se spreminja (sicer ostane v bazi nespremenjena)
+            if (patch.absence_months !== undefined) payload.absence_months = next.absence_months;
+            if (patch.absence_note !== undefined) payload.absence_note = next.absence_note;
             let { error } = await supabase.from('swimmer_season_billing').upsert(payload, { onConflict: 'swimmer_id,season_id' });
             if (error && /billing_only/i.test(error.message || '')) {
                 delete payload.billing_only;
@@ -1738,6 +1760,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             payload.forEach(p => {
                 const current = getSwimmerSeasonBillingRecord(p.swimmer_id, sid);
                 swimmerSeasonBilling[`${p.swimmer_id}|${sid}`] = {
+                    ...current,
                     payment_plan: p.payment_plan,
                     membership_charged_month: p.membership_charged_month,
                     membership_charged_year: p.membership_charged_year,
@@ -1769,6 +1792,69 @@ document.addEventListener('DOMContentLoaded', async () => {
         const dis = disabled ? ' disabled' : '';
         return `<select class="payment-plan-select" onchange="updateSwimmerPaymentPlan('${swimmerId}', this.value)"${dis} style="font-size:12px;max-width:180px">${opts}</select>`;
     }
+
+    /** Odsotnost (mesecev) za sezono — ločeno nalaganje, da starejša shema ne pokvari ostalega */
+    async function loadSwimmerSeasonAbsences() {
+        try {
+            const { data, error } = await supabase
+                .from('swimmer_season_billing')
+                .select('swimmer_id, season_id, absence_months, absence_note')
+                .gt('absence_months', 0);
+            if (error) throw error;
+            (data || []).forEach(row => {
+                const key = `${row.swimmer_id}|${row.season_id}`;
+                if (!swimmerSeasonBilling[key]) return;
+                swimmerSeasonBilling[key].absence_months = Number(row.absence_months) || 0;
+                swimmerSeasonBilling[key].absence_note = row.absence_note || null;
+            });
+        } catch (e) {
+            console.warn('Odsotnosti ni mogoče naložiti:', e);
+        }
+    }
+
+    function getSwimmerAbsenceMonths(swimmerId, seasonId) {
+        return Number(getSwimmerSeasonBillingRecord(swimmerId, seasonId).absence_months) || 0;
+    }
+
+    /** Dobroimetje / odbitek za odsotnost: cena / mesecev po ceniku × mesecev odsotnosti */
+    function getSwimmerAbsenceCredit(swimmerId, seasonId, termCount, paymentPlan) {
+        const months = PLAN_PRICE_MONTHS[paymentPlan];
+        const absence = getSwimmerAbsenceMonths(swimmerId, seasonId);
+        if (!months || !(absence > 0)) return 0;
+        const base = getDefaultSwimmerFeeByTermCount(termCount, paymentPlan);
+        return Math.round(Math.min(absence, months) * base / months);
+    }
+
+    window.editSwimmerAbsence = async function(swimmerId) {
+        const seasonId = getAdminSeasonFilterId();
+        if (!seasonId) {
+            showMessage('Izberite sezono v pasu zgoraj.', 'warning');
+            return;
+        }
+        const rec = getSwimmerSeasonBillingRecord(swimmerId, seasonId);
+        const swimmer = swimmers.find(s => s.id === swimmerId);
+        const name = swimmer ? `${swimmer.first_name} ${swimmer.last_name}` : '';
+        const cur = Number(rec.absence_months) || 0;
+        const input = window.prompt(`Odsotnost v sezoni (mesecev, npr. 2 ali 1,5) — ${name}\nOdšteje se pri 2. obroku. 0 = brez odsotnosti.`, String(cur).replace('.', ','));
+        if (input === null) return;
+        const months = Math.round(parseFloat(String(input).replace(',', '.')) * 2) / 2;
+        if (!Number.isFinite(months) || months < 0 || months > 9) {
+            showMessage('Vnesite število mesecev med 0 in 9 (na pol meseca natančno).', 'warning');
+            return;
+        }
+        let note = null;
+        if (months > 0) {
+            const n = window.prompt('Razlog odsotnosti (neobvezno, npr. operacija):', rec.absence_note || '');
+            if (n === null) return;
+            note = n.trim() || null;
+        }
+        const ok = await upsertSwimmerSeasonBilling(swimmerId, seasonId, { absence_months: months, absence_note: note });
+        if (!ok) return;
+        refreshSwimmerFees();
+        if (typeof refreshAccountingReportEditor === 'function') refreshAccountingReportEditor();
+        if (typeof calculateFinanceData === 'function') calculateFinanceData();
+        showMessage(months > 0 ? `Odsotnost shranjena: ${String(months).replace('.', ',')} mes.` : 'Odsotnost odstranjena.', 'success');
+    };
 
     function getPaymentPlanBillingHint(paymentPlan, season, swimmerId = null, seasonId = null) {
         if (!paymentPlan || paymentPlan === 'monthly') return '';
@@ -1838,6 +1924,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
             }
         }
+        await loadSwimmerSeasonAbsences();
         await loadSwimmerSeasonFirstAssignments();
     }
 
@@ -2449,10 +2536,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             await loadAccountingReportOrders();
             await loadSwimmerSeasonBilling();
             await refreshOlySwimmerIdsForAdminSeason();
-            // Članarine, napačno shranjene pred prvim obračunskim mesecem, prestavi nanj
-            for (const s of seasons) {
-                if (s?.id) await migrateMembershipToFirstInvoiceMonth(s.id);
-            }
+            // Članarin ne premikamo več samodejno ob nalaganju — to je prepisalo dejanski mesec obračuna
+            // (npr. oktober → september). Ročno premikanje ostane na gumbu v Finance.
             populateSeasonSelects();
 
             // Posodobi UI
@@ -10888,7 +10973,22 @@ document.addEventListener('DOMContentLoaded', async () => {
                     ? `<br><span style="font-size:11px;color:#92400e" title="Iz prve dodelitve termina v sezoni">Začel: ${escapeHtml(formatBillingMonthLabel(seasonStart))}</span>`
                     : '';
             const notBillingNote = !isBillingMonth ? '<br><span style="font-size:11px;color:#999">Ni mesec obračuna vadnine</span>' : '';
-            const prorationNote = isBillingMonth && !isOly && planFeeInfo && planFeeInfo.missed > 0 && Number(effectiveFee) === planFeeInfo.fee
+            const absenceMonths = seasonId ? getSwimmerAbsenceMonths(swimmer.id, seasonId) : 0;
+            const absenceNote = seasonId ? getSwimmerSeasonBillingRecord(swimmer.id, seasonId).absence_note : null;
+            let absenceControl = '';
+            if (seasonId && !isOly && PLAN_PRICE_MONTHS[paymentPlan]) {
+                if (absenceMonths > 0) {
+                    const credit = getSwimmerAbsenceCredit(swimmer.id, seasonId, termCount, paymentPlan);
+                    const how = paymentPlan === 'two_installments'
+                        ? `−${credit} € pri 2. obroku`
+                        : `dobroimetje ${credit} € (ni odšteto)`;
+                    absenceControl = `<span style="display:block;font-size:11px;color:#1e40af;margin-top:2px">Odsotnost: ${escapeHtml(String(absenceMonths).replace('.', ','))} mes.${absenceNote ? ` – ${escapeHtml(absenceNote)}` : ''} · ${escapeHtml(how)}
+                        <button type="button" class="btn" style="padding:0 5px;font-size:11px;margin-left:2px" onclick="editSwimmerAbsence('${swimmer.id}')" title="Uredi odsotnost">✎</button></span>`;
+                } else {
+                    absenceControl = `<button type="button" class="btn" style="display:block;padding:1px 6px;font-size:11px;margin-top:3px" onclick="editSwimmerAbsence('${swimmer.id}')" title="Vnesi mesece odsotnosti (npr. operacija) — odšteje se pri 2. obroku">+ odsotnost</button>`;
+                }
+            }
+            const prorationNote = isBillingMonth && !isOly && planFeeInfo && (planFeeInfo.missed + planFeeInfo.absence) > 0 && Number(effectiveFee) === planFeeInfo.fee
                 ? `<span style="display:block;font-size:10px;color:#92400e;margin-top:2px;max-width:110px;line-height:1.25" title="Cena − zamujeni meseci × (cena / ${String(planFeeInfo.months).replace('.', ',')})">${escapeHtml(formatPlanProrationNote(planFeeInfo))}</span>`
                 : '';
 
@@ -10939,7 +11039,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 <tr ${rowStyle}>
                     <td>${swimmer.first_name} ${swimmer.last_name}${olyBadge}${billingOnlyBadge}${membershipMissingBadge}${removeBillingBtn}</td>
                     <td>${termsDisplay}</td>
-                    <td>${planSelect}${planHint}${lateStartNote}${notBillingNote}</td>
+                    <td>${planSelect}${planHint}${lateStartNote}${notBillingNote}${absenceControl}</td>
                     <td class="swimmer-fees-term-count" title="${termCount} ${termCount === 1 ? 'termin' : 'terminov'} na teden">${termCountLabel}</td>
                     <td style="text-align:right;white-space:nowrap">${attendanceCell}</td>
                     <td>
