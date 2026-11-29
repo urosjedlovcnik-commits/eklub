@@ -97,6 +97,8 @@ h1{margin:0 0 12px;text-align:center}
 .day.today{outline:3px solid #10b981;background:#ecfeff}
 .event{font-size:12px;padding:3px 6px;margin:3px 0;border-radius:6px;background:#e3f2fd;border:1px solid #bfdbfe;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:6px}
 .event .time{font-variant-numeric:tabular-nums}
+.event .ev-tr{margin-left:4px;color:#2563eb;font-size:.85em;line-height:1}
+.event .ev-tr.joint{color:#d97706}
 .event.unfilled{background:var(--unfilled); border-color:#fca5a5}
 .event.complete{background:var(--complete); border-color:#86efac}
 .event.partial{background:var(--partial); border-color:#f7911c; color:#fff;}

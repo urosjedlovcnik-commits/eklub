@@ -798,11 +798,37 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
 
+    // Sestavljeni treningi v mesecu: "datum|termin" -> { joint } (RLS: lastni treningi; super admin vse).
+    let composedTrainings = new Map();
+    async function loadTrainingsForViewMonth() {
+      const { start, end } = getViewMonthRange();
+      try {
+        const { data, error } = await supabase.from('trainings').select('date, term_id, notes').gte('date', iso(start)).lte('date', iso(end));
+        if (error) { console.warn('Treningi za mesec niso na voljo:', error.message); return; }
+        const next = new Map();
+        (data || []).forEach(t => {
+          if (!t.term_id) return;
+          const k = t.date + '|' + t.term_id;
+          const joint = /^SKUPNI\b/.test(t.notes || '');
+          next.set(k, { joint: joint || !!(next.get(k) || {}).joint });
+        });
+        composedTrainings = next;
+      } catch (e) { console.warn('Treningi za mesec niso na voljo:', e); }
+    }
+    function composedMarkHtml(date, termId) {
+      const t = composedTrainings.get(iso(date) + '|' + termId);
+      if (!t) return '';
+      return t.joint
+        ? '<span class="ev-tr joint" title="Skupni trening A+B je sestavljen">★</span>'
+        : '<span class="ev-tr" title="Trening je sestavljen">●</span>';
+    }
+
     async function loadMonthDetailData() {
       await Promise.all([
         loadAttendanceForViewMonth(),
         loadTermStatusForViewMonth(),
-        loadTrainerAttendanceForViewMonth()
+        loadTrainerAttendanceForViewMonth(),
+        loadTrainingsForViewMonth()
       ]);
     }
 
@@ -959,7 +985,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
           const swimmerCountHtml = formatEventSwimmerCountHtml(date, t.id, isTrainingFinished);
           
-          e.innerHTML = `<span class="time">${t.start_time.slice(0, 5)}<span class="end-time">–${t.end_time.slice(0, 5)}</span></span>${swimmerCountHtml}`;
+          e.innerHTML = `<span class="time">${t.start_time.slice(0, 5)}<span class="end-time">–${t.end_time.slice(0, 5)}</span>${composedMarkHtml(date, t.id)}</span>${swimmerCountHtml}`;
           e.title = t.label;
           e.dataset.termId = t.id;
           day.appendChild(e);
@@ -1027,7 +1053,7 @@ document.addEventListener('DOMContentLoaded', () => {
           }
 
           const swimmerCountHtml = formatEventSwimmerCountHtml(date, t.id, isTrainingFinished);
-          e.innerHTML = `<span class="time">${t.start_time.slice(0, 5)}<span class="end-time">–${t.end_time.slice(0, 5)}</span></span>${swimmerCountHtml}`;
+          e.innerHTML = `<span class="time">${t.start_time.slice(0, 5)}<span class="end-time">–${t.end_time.slice(0, 5)}</span>${composedMarkHtml(date, t.id)}</span>${swimmerCountHtml}`;
           
           e.addEventListener("click", () => {
             closeDayModal();
@@ -2104,6 +2130,10 @@ document.addEventListener('DOMContentLoaded', () => {
       glavna: 'Glavna serija', zakljucek: 'Zaključek', zakljucno_razplavanje: 'Zaključno razplavanje'
     };
     let ctRequest = 0;
+    // Na telefonu je trening na dnu dolgega okna: gumb v glavi skoči nanj.
+    document.getElementById('jumpTrainingBtn')?.addEventListener('click', () => {
+      document.getElementById('modalNotesBlock')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
     /** 200 -> "0.2", 1250 -> "1.25", 2000 -> "2.0" (kot v zvezku). */
     const ctKm = (m) => { const t = String(Math.round(m) / 1000); return t.includes('.') ? t : t + '.0'; };
 
@@ -2112,6 +2142,8 @@ document.addEventListener('DOMContentLoaded', () => {
       const box = document.getElementById('composedTrainingBlock');
       if (!box) return;
       const req = ++ctRequest;
+      const jump = document.getElementById('jumpTrainingBtn');
+      if (jump) jump.hidden = true;
       box.hidden = true;
       box.innerHTML = '';
       const { data, error } = await supabase
@@ -2157,6 +2189,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }).join('');
       box.querySelectorAll('[data-ocena]').forEach(el => TreningOcena.render(el, data.find(t => t.id === el.dataset.ocena), supabase));
       box.hidden = false;
+      if (jump) jump.hidden = false;
     }
 
     function openModal(modalEl){ modalEl.style.display = "flex"; modalEl.setAttribute("aria-hidden", "false"); }
