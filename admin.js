@@ -4693,6 +4693,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (elGenerateSeasonReportBtn) {
         elGenerateSeasonReportBtn.addEventListener('click', () => runSeasonReport());
     }
+    // Preklop stanje danes / projekcija: ponovno izračunaj, če je poročilo že prikazano
+    document.getElementById('seasonReportFinanceMode')?.addEventListener('change', () => {
+        const out = document.getElementById('seasonReportOutput');
+        if (out && out.innerHTML.trim()) runSeasonReport();
+    });
     const elSeasonTermsBrowseSelect = document.getElementById('seasonTermsBrowseSelect');
     if (elSeasonTermsBrowseSelect) {
         elSeasonTermsBrowseSelect.addEventListener('change', e => {
@@ -9719,6 +9724,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         let twoN = 0;
         let lumpN = 0;
         let feeMonthsProjected = 0;
+        // Po mesecih (za letno poročilo: pretekli meseci iz obračunov, prihodnji iz projekcije)
+        const byMonth = {};
+        const addMonth = (year, month, regular, oly) => {
+            const k = `${year}-${month}`;
+            if (!byMonth[k]) byMonth[k] = { regular: 0, oly: 0 };
+            byMonth[k].regular += regular;
+            byMonth[k].oly += oly;
+        };
 
         const seasonSwimmers = swimmers.filter(s => isSwimmerInSeasonBillingList(s, season.id));
 
@@ -9732,6 +9745,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 for (const { month, year } of months) {
                     if (start && yearMonthValue(year, month) < yearMonthValue(start.year, start.month)) continue;
                     fromOly += OLY_MONTHLY_CONTRIBUTION_EUR;
+                    addMonth(year, month, 0, OLY_MONTHLY_CONTRIBUTION_EUR);
                     feeMonthsProjected++;
                 }
                 continue;
@@ -9744,16 +9758,21 @@ document.addEventListener('DOMContentLoaded', async () => {
                 for (const { month, year } of months) {
                     if (!shouldIncludeSwimmerInBillingMonth(swimmer.id, month, year, season, season.id)) continue;
                     const row = feeMap.get(`${swimmer.id}|${year}|${month}`);
+                    let reg = 0;
+                    let oly = 0;
                     if (row?.is_oly === true) {
-                        fromOly += OLY_MONTHLY_CONTRIBUTION_EUR;
+                        oly = OLY_MONTHLY_CONTRIBUTION_EUR;
                     } else if (row) {
                         const isPct = row.discount_is_percent != null
                             ? !!row.discount_is_percent
                             : getStoredDiscountIsPercent(swimmer.id, month, year);
-                        fromRegular += applyDiscountToFee(row.monthly_fee, row.discount, isPct);
+                        reg = applyDiscountToFee(row.monthly_fee, row.discount, isPct);
                     } else {
-                        fromRegular += getDefaultSwimmerFeeForMonth(termCount, 'monthly', season, month, year);
+                        reg = getDefaultSwimmerFeeForMonth(termCount, 'monthly', season, month, year);
                     }
+                    fromRegular += reg;
+                    fromOly += oly;
+                    addMonth(year, month, reg, oly);
                     feeMonthsProjected++;
                 }
             } else if (plan === 'two_installments') {
@@ -9761,22 +9780,25 @@ document.addEventListener('DOMContentLoaded', async () => {
                 for (const { month, year } of months) {
                     if (!isBillingMonthForPlan('two_installments', month, year, season, swimmer.id, season.id)) continue;
                     const row = feeMap.get(`${swimmer.id}|${year}|${month}`);
+                    let reg = 0;
+                    let oly = 0;
                     if (row?.is_oly === true) {
-                        fromOly += OLY_MONTHLY_CONTRIBUTION_EUR;
+                        oly = OLY_MONTHLY_CONTRIBUTION_EUR;
                     } else if (row) {
                         const isPct = row.discount_is_percent != null
                             ? !!row.discount_is_percent
                             : getStoredDiscountIsPercent(swimmer.id, month, year);
                         const stored = Number(row.monthly_fee) || 0;
                         const planInfo = getSwimmerPlanFeeInfo(swimmer.id, season.id, termCount, 'two_installments', season, month, year);
-                        if (shouldUseDefaultPlanFee(stored, termCount, planInfo)) {
-                            fromRegular += planInfo.fee;
-                        } else {
-                            fromRegular += applyDiscountToFee(stored, row.discount, isPct);
-                        }
+                        reg = shouldUseDefaultPlanFee(stored, termCount, planInfo)
+                            ? planInfo.fee
+                            : applyDiscountToFee(stored, row.discount, isPct);
                     } else {
-                        fromRegular += getSwimmerPlanFeeInfo(swimmer.id, season.id, termCount, 'two_installments', season, month, year).fee;
+                        reg = getSwimmerPlanFeeInfo(swimmer.id, season.id, termCount, 'two_installments', season, month, year).fee;
                     }
+                    fromRegular += reg;
+                    fromOly += oly;
+                    addMonth(year, month, reg, oly);
                     feeMonthsProjected++;
                 }
             } else {
@@ -9785,22 +9807,25 @@ document.addEventListener('DOMContentLoaded', async () => {
                 for (const { month, year } of months) {
                     if (!isBillingMonthForPlan('lump_sum', month, year, season, swimmer.id, season.id)) continue;
                     const row = feeMap.get(`${swimmer.id}|${year}|${month}`);
+                    let reg = 0;
+                    let oly = 0;
                     if (row?.is_oly === true) {
-                        fromOly += OLY_MONTHLY_CONTRIBUTION_EUR;
+                        oly = OLY_MONTHLY_CONTRIBUTION_EUR;
                     } else if (row) {
                         const isPct = row.discount_is_percent != null
                             ? !!row.discount_is_percent
                             : getStoredDiscountIsPercent(swimmer.id, month, year);
                         const stored = Number(row.monthly_fee) || 0;
                         const planInfo = getSwimmerPlanFeeInfo(swimmer.id, season.id, termCount, 'lump_sum', season, month, year);
-                        if (shouldUseDefaultPlanFee(stored, termCount, planInfo)) {
-                            fromRegular += planInfo.fee;
-                        } else {
-                            fromRegular += applyDiscountToFee(stored, row.discount, isPct);
-                        }
+                        reg = shouldUseDefaultPlanFee(stored, termCount, planInfo)
+                            ? planInfo.fee
+                            : applyDiscountToFee(stored, row.discount, isPct);
                     } else {
-                        fromRegular += getSwimmerPlanFeeInfo(swimmer.id, season.id, termCount, 'lump_sum', season, month, year).fee;
+                        reg = getSwimmerPlanFeeInfo(swimmer.id, season.id, termCount, 'lump_sum', season, month, year).fee;
                     }
+                    fromRegular += reg;
+                    fromOly += oly;
+                    addMonth(year, month, reg, oly);
                     feeMonthsProjected++;
                 }
             }
@@ -9819,7 +9844,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             lumpN,
             swimmerCount: seasonSwimmers.length,
             months: months.length,
-            feeMonthsProjected
+            feeMonthsProjected,
+            byMonth
         };
     }
 
@@ -9994,6 +10020,153 @@ document.addEventListener('DOMContentLoaded', async () => {
         return { facility, trainer: trainerC, management, membership, months: tuples.length };
     }
 
+    /**
+     * Finance sezone po mesecih:
+     * – pretekli meseci (do vključno tekočega): obračun iz accounting_report_snapshots (kar je bilo na PDF),
+     *   če ga ni, izračun kot PDF (vadnina po popustu > 0 ali članarina v mesecu);
+     * – prihodnji meseci: projekcija (načini plačila, OLY);
+     * – OLY prispevek (ni na PDF): pretekli meseci iz zapisov OLY, prihodnji iz projekcije;
+     * – pričakovane članarine: ne-OLY plavalci sezone, ki jim članarina še ni bila obračunana.
+     */
+    async function buildSeasonFinanceMonths(season) {
+        const tuples = getSeasonMonthTuples(season);
+        const now = new Date();
+        const curV = yearMonthValue(now.getFullYear(), now.getMonth() + 1);
+        const fromY = new Date(season.date_from).getFullYear();
+        const toY = new Date(season.date_to).getFullYear();
+        const mgmtDefault = parseFloat(elManagementCostPerMonth?.value) || 500;
+        const membershipAmount = getMembershipFeeAmount();
+
+        const snapsByMonth = {};
+        try {
+            const { data, error } = await supabase
+                .from('accounting_report_snapshots')
+                .select('year, month, swimmer_id, fee, membership')
+                .eq('season_id', season.id);
+            if (error) throw error;
+            (data || []).forEach(r => {
+                const k = `${r.year}-${r.month}`;
+                (snapsByMonth[k] = snapsByMonth[k] || []).push(r);
+            });
+        } catch (e) {
+            console.warn('Obračuni (snapshot) niso naloženi:', e.message || e);
+        }
+
+        const feeRowsByMonth = {};
+        try {
+            let { data, error } = await supabase
+                .from('swimmer_monthly_fees')
+                .select('swimmer_id, year, month, monthly_fee, discount, is_oly, discount_is_percent')
+                .gte('year', fromY)
+                .lte('year', toY);
+            if (error && /discount_is_percent/i.test(error.message || '')) {
+                ({ data, error } = await supabase
+                    .from('swimmer_monthly_fees')
+                    .select('swimmer_id, year, month, monthly_fee, discount, is_oly')
+                    .gte('year', fromY)
+                    .lte('year', toY));
+            }
+            if (error) throw error;
+            (data || []).forEach(r => {
+                const k = `${r.year}-${r.month}`;
+                (feeRowsByMonth[k] = feeRowsByMonth[k] || []).push(r);
+            });
+        } catch (e) {
+            console.warn('Vadnine za letno poročilo niso naložene:', e.message || e);
+        }
+
+        const proj = await getSeasonRevenueProjection(season);
+        const olyIds = await getOlySwimmerIdsForSeason(season);
+        const membershipCharged = new Set();
+        const months = [];
+
+        for (const { year, month } of tuples) {
+            const k = `${year}-${month}`;
+            const past = yearMonthValue(year, month) <= curV;
+            const manual = await getManualCostsFromDB(month, year);
+            let facility = manual?.facilityCost;
+            let trainer = manual?.trainerCost;
+            let management = manual?.managementCost;
+            if (facility === undefined || trainer === undefined) {
+                const calc = await computeCalculatedCostsForMonth(year, month, season.id);
+                if (facility === undefined) facility = calc.totalFacilityCost;
+                if (trainer === undefined) trainer = calc.totalTrainerCost;
+            }
+            if (management === undefined) management = mgmtDefault;
+
+            let source;
+            let fees = 0;
+            let membership = 0;
+            let oly = 0;
+            let people = 0;
+            if (past) {
+                const snaps = snapsByMonth[k];
+                if (snaps?.length) {
+                    source = 'obracun';
+                    snaps.forEach(r => {
+                        fees += Number(r.fee) || 0;
+                        membership += Number(r.membership) || 0;
+                        if (Number(r.membership) > 0) membershipCharged.add(r.swimmer_id);
+                    });
+                    people = snaps.length;
+                } else {
+                    source = 'izracun';
+                    const prevFilter = accountingPlanFilter;
+                    accountingPlanFilter = null;
+                    let rows = [];
+                    try {
+                        rows = buildAccountingFeeRowsFromData(feeRowsByMonth[k] || [], month, year, season, season.id);
+                    } finally {
+                        accountingPlanFilter = prevFilter;
+                    }
+                    rows.forEach(r => {
+                        const memHere = isMembershipChargedInMonth(r.swimmer.id, season.id, month, year);
+                        const net = Number(r.netFee) || 0;
+                        if (net <= 0 && !memHere) return;
+                        fees += net;
+                        people++;
+                        if (memHere) {
+                            membership += membershipAmount;
+                            membershipCharged.add(r.swimmer.id);
+                        }
+                    });
+                    // Zgodovinski ročni vnos članarine v stroških meseca
+                    membership += parseFloat(manual?.membershipFee || 0) || 0;
+                }
+                oly = (feeRowsByMonth[k] || []).filter(r => r.is_oly === true).length * OLY_MONTHLY_CONTRIBUTION_EUR;
+            } else {
+                source = 'projekcija';
+                fees = proj.byMonth?.[k]?.regular || 0;
+                oly = proj.byMonth?.[k]?.oly || 0;
+            }
+            months.push({ year, month, past, source, fees, membership, oly, people, facility, trainer, management });
+        }
+
+        // Pričakovane članarine (samo za projekcijo): kdor je v sezoni, ni OLY in mu še ni bila obračunana
+        let expectedMembershipCount = 0;
+        swimmers
+            .filter(s => isSwimmerInSeasonBillingList(s, season.id))
+            .forEach(s => {
+                if (olyIds.has(s.id) || membershipCharged.has(s.id)) return;
+                if (isBillingOnlySwimmer(s.id, season.id) && !entityHasTermsInSeason(s, season.id)) return;
+                expectedMembershipCount++;
+            });
+
+        return { months, proj, expectedMembershipCount, expectedMembership: expectedMembershipCount * membershipAmount, curV };
+    }
+
+    function sumSeasonFinanceMonths(months) {
+        return months.reduce((a, m) => {
+            a.fees += m.fees;
+            a.membership += m.membership;
+            a.oly += m.oly;
+            a.facility += m.facility;
+            a.trainer += m.trainer;
+            a.management += m.management;
+            return a;
+        }, { fees: 0, membership: 0, oly: 0, facility: 0, trainer: 0, management: 0 });
+    }
+
     function pct(att, pos) {
         if (pos <= 0) return '—';
         const p = Math.min(100, (att / pos) * 100);
@@ -10033,22 +10206,58 @@ document.addEventListener('DOMContentLoaded', async () => {
         const attScopeLabel = scope === 'oly' ? 'OLY (filtrirano)' : 'vsi dodeljeni';
         // Za OLY/članarine v projekciji potrebuje naložen set
         olySwimmerIdsForAdminSeason = await getOlySwimmerIdsForSeason(season);
-        const fees = await getSeasonFeesTotals(season);
-        const proj = await getSeasonRevenueProjection(season);
-        const fin = await computeSeasonFinanceRollup(season);
-        // Dejansko: samo vneseni zapisi; članarina iz obračunov
-        const actualRevenue = fees.total + fin.membership;
-        const costTotal = fin.facility + fin.trainer + fin.management;
-        const actualNet = actualRevenue - costTotal;
-        const projectedNet = proj.total - costTotal;
-        const actualNetClass = actualNet >= 0 ? '#166534' : '#991b1b';
-        const projNetClass = projectedNet >= 0 ? '#166534' : '#991b1b';
-        const olyDetail = fees.olyRows > 0
-            ? ` · OLY: ${fees.fromOly.toFixed(2)} € (${fees.olyRows} zap., po ${OLY_MONTHLY_CONTRIBUTION_EUR} €)`
+        const modeEl = document.getElementById('seasonReportFinanceMode');
+        const mode = modeEl?.value === 'projection' ? 'projection' : 'live';
+        const finData = await buildSeasonFinanceMonths(season);
+        const shownMonths = mode === 'live' ? finData.months.filter(m => m.past) : finData.months;
+        const sum = sumSeasonFinanceMonths(shownMonths);
+        const expectedMembership = mode === 'projection' ? finData.expectedMembership : 0;
+        const revenue = sum.fees + sum.membership + sum.oly + expectedMembership;
+        const costTotal = sum.facility + sum.trainer + sum.management;
+        const net = revenue - costTotal;
+        const netColor = net >= 0 ? '#166534' : '#991b1b';
+        const fmtEur = (n) => `${(Math.round(n * 100) / 100).toFixed(2)} €`;
+        const monthShort = (m) => new Date(m.year, m.month - 1, 1).toLocaleDateString('sl-SI', { month: 'short', year: 'numeric' });
+        const periodLabel = shownMonths.length
+            ? `${monthShort(shownMonths[0])} – ${monthShort(shownMonths[shownMonths.length - 1])}`
+            : '—';
+        const pastMonths = finData.months.filter(m => m.past);
+        const snapCount = pastMonths.filter(m => m.source === 'obracun').length;
+        const calcCount = pastMonths.filter(m => m.source === 'izracun').length;
+        const futureCount = finData.months.length - pastMonths.length;
+        const sourceLabel = { obracun: 'obračun (PDF)', izracun: 'izračun', projekcija: 'projekcija' };
+        const sourceColor = { obracun: '#166534', izracun: '#92400e', projekcija: '#1d4ed8' };
+        const modeTitle = mode === 'live'
+            ? `Stanje danes (${periodLabel})`
+            : `Projekcija konec sezone (${periodLabel})`;
+        const sourcesNote = mode === 'live'
+            ? `${snapCount} mes. iz obračunov${calcCount ? `, ${calcCount} mes. izračun (ni shranjenega obračuna)` : ''}`
+            : `${snapCount} mes. iz obračunov${calcCount ? `, ${calcCount} mes. izračun` : ''}, ${futureCount} mes. projekcija`;
+
+        const monthRowsHtml = shownMonths.map(m => {
+            const rev = m.fees + m.membership + m.oly;
+            const cost = m.facility + m.trainer + m.management;
+            const mNet = rev - cost;
+            return `<tr>
+                <td style="white-space:nowrap">${escapeHtml(monthShort(m))}</td>
+                <td style="white-space:nowrap;color:${sourceColor[m.source]}">${escapeHtml(sourceLabel[m.source])}</td>
+                <td style="text-align:right">${fmtEur(m.fees)}</td>
+                <td style="text-align:right">${fmtEur(m.membership)}</td>
+                <td style="text-align:right">${fmtEur(m.oly)}</td>
+                <td style="text-align:right;font-weight:600">${fmtEur(rev)}</td>
+                <td style="text-align:right">${fmtEur(cost)}</td>
+                <td style="text-align:right;font-weight:600;color:${mNet >= 0 ? '#166534' : '#991b1b'}">${mNet >= 0 ? '+' : ''}${fmtEur(mNet)}</td>
+            </tr>`;
+        }).join('');
+        const expectedRowHtml = expectedMembership > 0
+            ? `<tr>
+                <td colspan="2" style="color:#1d4ed8">Pričakovane članarine (${finData.expectedMembershipCount} × ${getMembershipFeeAmount()} €)</td>
+                <td></td><td style="text-align:right">${fmtEur(expectedMembership)}</td><td></td>
+                <td style="text-align:right;font-weight:600">${fmtEur(expectedMembership)}</td><td></td>
+                <td style="text-align:right;font-weight:600;color:#166534">+${fmtEur(expectedMembership)}</td>
+            </tr>`
             : '';
-        const regDetail = fees.fromRegular > 0 || fees.olyRows === 0
-            ? `Običajne vadnine: ${fees.fromRegular.toFixed(2)} €`
-            : '';
+
         const html = `
           <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px;margin-bottom:20px">
             <div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:14px">
@@ -10071,53 +10280,72 @@ document.addEventListener('DOMContentLoaded', async () => {
               <div style="font-size:22px;font-weight:700">${pct(stats.attAfter, stats.posAfter)}</div>
               <div style="font-size:13px;color:#444">${stats.attAfter} / ${stats.posAfter} prisotnih / možnih</div>
             </div>
-            <div style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:14px">
-              <div style="font-size:12px;color:#991b1b">Dejansko vneseno (do zdaj)</div>
-              <div style="font-size:22px;font-weight:700">${actualRevenue.toFixed(2)} €</div>
-              <div style="font-size:13px;color:#444">${regDetail}${olyDetail} · Skupaj vadnine+OLY: ${fees.total.toFixed(2)} € (${fees.rows} zapisov)${fin.membership > 0 ? ` · Član.: ${fin.membership.toFixed(2)} €` : ''}</div>
-            </div>
+          </div>
+
+          <h4 style="margin:8px 0 4px">${escapeHtml(modeTitle)}</h4>
+          <p class="muted" style="font-size:12px;margin:0 0 12px">${escapeHtml(sourcesNote)}</p>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px;margin-bottom:20px">
             <div style="background:#ecfdf5;border:2px solid #059669;border-radius:8px;padding:14px">
-              <div style="font-size:12px;color:#047857"><strong>Projekcija prihodkov (cela sezona)</strong></div>
-              <div style="font-size:22px;font-weight:700;color:#047857">${proj.total.toFixed(2)} €</div>
+              <div style="font-size:12px;color:#047857"><strong>Prihodki</strong></div>
+              <div style="font-size:22px;font-weight:700;color:#047857">${fmtEur(revenue)}</div>
               <div style="font-size:13px;color:#444;line-height:1.45">
-                Vadnine: ${proj.fromRegular.toFixed(2)} € · OLY: ${proj.fromOly.toFixed(2)} € (${proj.olySwimmers} × ${proj.months} mes. × ${OLY_MONTHLY_CONTRIBUTION_EUR} €)<br>
-                Članarine: ${proj.membership.toFixed(2)} € (${proj.swimmerCount - proj.olySwimmers} × ${getMembershipFeeAmount()} €, OLY izvzeti)<br>
-                <span class="muted">${proj.monthlyN} mesečno · ${proj.twoN} 2× · ${proj.lumpN} enkrat · ${proj.olySwimmers} OLY · ${proj.months} mesecev</span>
+                Vadnine: ${fmtEur(sum.fees)}<br>
+                Članarine: ${fmtEur(sum.membership + expectedMembership)}${expectedMembership > 0 ? ` <span class="muted">(od tega pričakovane ${fmtEur(expectedMembership)})</span>` : ''}<br>
+                OLY: ${fmtEur(sum.oly)} <span class="muted">(${OLY_MONTHLY_CONTRIBUTION_EUR} €/mesec, ni na PDF)</span>
               </div>
             </div>
             <div style="background:#fff7ed;border:1px solid #fdba74;border-radius:8px;padding:14px">
-              <div style="font-size:12px;color:#9a3412">Stroški objektov (seštevek mesecev)</div>
-              <div style="font-size:22px;font-weight:700">${fin.facility.toFixed(2)} €</div>
-              <div style="font-size:13px;color:#444">${fin.months} mesecev · ročno v Finance ali izračun</div>
+              <div style="font-size:12px;color:#9a3412">Stroški objektov</div>
+              <div style="font-size:22px;font-weight:700">${fmtEur(sum.facility)}</div>
+              <div style="font-size:13px;color:#444">${shownMonths.length} mesecev · ročno v Finance ali izračun</div>
             </div>
             <div style="background:#ecfeff;border:1px solid #67e8f9;border-radius:8px;padding:14px">
               <div style="font-size:12px;color:#0e7490">Stroški trenerjev</div>
-              <div style="font-size:22px;font-weight:700">${fin.trainer.toFixed(2)} €</div>
+              <div style="font-size:22px;font-weight:700">${fmtEur(sum.trainer)}</div>
               <div style="font-size:13px;color:#444">Urne postavke po mesecih</div>
             </div>
             <div style="background:#f5f5f4;border:1px solid #d6d3d1;border-radius:8px;padding:14px">
-              <div style="font-size:12px;color:#44403c">Vodenje (mesečni strošek)</div>
-              <div style="font-size:22px;font-weight:700">${fin.management.toFixed(2)} €</div>
+              <div style="font-size:12px;color:#44403c">Vodenje</div>
+              <div style="font-size:22px;font-weight:700">${fmtEur(sum.management)}</div>
               <div style="font-size:13px;color:#444">Privzeto z nastavitve »Strošek vodenja« v Finance</div>
             </div>
-            <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:14px">
-              <div style="font-size:12px;color:#475569">Dejanski poračun (vneseno − stroški)</div>
-              <div style="font-size:22px;font-weight:700;color:${actualNetClass}">${actualNet >= 0 ? '+' : ''}${actualNet.toFixed(2)} €</div>
-              <div style="font-size:13px;color:#444">${actualRevenue.toFixed(2)} € − ${costTotal.toFixed(2)} €</div>
+            <div style="background:#f8fafc;border:2px solid ${netColor};border-radius:8px;padding:14px;grid-column:1/-1">
+              <div style="font-size:12px;color:${netColor}"><strong>${mode === 'live' ? 'Poračun do danes' : 'Projekcija letnega poračuna'}</strong></div>
+              <div style="font-size:24px;font-weight:700;color:${netColor}">${net >= 0 ? '+' : ''}${fmtEur(net)}</div>
+              <div style="font-size:13px;color:#444">Prihodki (${fmtEur(revenue)}) − stroški (${fmtEur(costTotal)})</div>
             </div>
-            <div style="background:#ecfdf5;border:2px solid ${projNetClass};border-radius:8px;padding:14px;grid-column:1/-1">
-              <div style="font-size:12px;color:${projNetClass}"><strong>Projekcija letnega poračuna (cela sezona)</strong></div>
-              <div style="font-size:24px;font-weight:700;color:${projNetClass}">${projectedNet >= 0 ? '+' : ''}${projectedNet.toFixed(2)} €</div>
-              <div style="font-size:13px;color:#444">Projekcija prihodkov (${proj.total.toFixed(2)} €) − skupaj stroški (${costTotal.toFixed(2)} €)</div>
-            </div>
+          </div>
+
+          <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;margin-bottom:12px">
+            <table class="season-finance-months" style="width:100%;border-collapse:collapse;font-size:13px;min-width:640px">
+              <thead>
+                <tr style="border-bottom:2px solid #cbd5e1;text-align:left">
+                  <th>Mesec</th><th>Vir</th>
+                  <th style="text-align:right">Vadnine</th><th style="text-align:right">Članarine</th><th style="text-align:right">OLY</th>
+                  <th style="text-align:right">Prihodki</th><th style="text-align:right">Stroški</th><th style="text-align:right">Poračun</th>
+                </tr>
+              </thead>
+              <tbody>${monthRowsHtml}${expectedRowHtml}</tbody>
+              <tfoot>
+                <tr style="border-top:2px solid #cbd5e1;font-weight:700">
+                  <td colspan="2">Skupaj</td>
+                  <td style="text-align:right">${fmtEur(sum.fees)}</td>
+                  <td style="text-align:right">${fmtEur(sum.membership + expectedMembership)}</td>
+                  <td style="text-align:right">${fmtEur(sum.oly)}</td>
+                  <td style="text-align:right">${fmtEur(revenue)}</td>
+                  <td style="text-align:right">${fmtEur(costTotal)}</td>
+                  <td style="text-align:right;color:${netColor}">${net >= 0 ? '+' : ''}${fmtEur(net)}</td>
+                </tr>
+              </tfoot>
+            </table>
           </div>
           <p class="muted" style="font-size:13px;line-height:1.5;margin-top:16px">
             <strong>Skupna prisotnost</strong> je <strong>vsota vseh zabeleženih prisotnosti / vsota vseh možnih obiskov</strong> v izbranem obdobju sezone (po vseh dnevih, vseh terminih sezone in vseh dodeljenih plavalcih). Jutro in popoldan sta isti račun, ločeno po uri začetka termina. Če je delež nad 100 %, je prikaz omejen na 100 % (preverite podvojene zapise ali nadomestne obiske).<br>
             Ob izračunu poročila se iz baze za celotno obdobje sezone znova naložita prisotnost in statusi terminov (vsi zapisi, ne le prvih 1000).<br>
             <strong>Pravila:</strong> aktivni termini sezone; plavalec z dodeljenim terminom; nadomestni obiski brez dodelitve v možne niso všteti.<br>
-            <strong>Dejansko vneseno:</strong> samo zapisi v <code>swimmer_monthly_fees</code> + obračunane članarine (zato je zgodaj v sezoni nižje od stroškov).<br>
-            <strong>Projekcija:</strong> za celo sezono — mesečni plačniki vsak mesec (z faktorjem 1/2 na začetku/koncu), 2×/enkrat v obračunskih mesecih, OLY ${OLY_MONTHLY_CONTRIBUTION_EUR} €/mesec, članarina ${getMembershipFeeAmount()} € (OLY ne plačajo). Kjer obstaja vnos, uporabi ta znesek (z popustom).<br>
-            <strong>Stroški:</strong> seštevek vseh mesecev sezone (objekti + trenerji + vodenje).
+            <strong>Pretekli meseci</strong> (do vključno tekočega): <span style="color:#166534">obračun</span> = kar je bilo na PDF za računovodstvo (shrani se ob vsakem prenosu PDF); <span style="color:#92400e">izračun</span> = mesec brez shranjenega obračuna, izračunan enako kot PDF.<br>
+            <strong>Projekcija</strong> (prihodnji meseci): mesečni plačniki vsak mesec, 2×/enkrat v obračunskih mesecih, OLY ${OLY_MONTHLY_CONTRIBUTION_EUR} €/mesec; pričakovane članarine ${getMembershipFeeAmount()} € za plavalce, ki jim še ni bila obračunana (OLY ne plačajo).<br>
+            <strong>Stroški:</strong> objekti + trenerji + vodenje za prikazane mesece (ročni vnos v Finance ali izračun).
           </p>
         `;
         out.innerHTML = html;
@@ -11813,6 +12041,41 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
+    /**
+     * Shrani obračun meseca (vrstice PDF: vadnina po popustu in članarina) v accounting_report_snapshots.
+     * Ponovni prenos PDF za isti mesec prepiše prejšnji obračun (ob filtru načina plačila le to skupino).
+     */
+    async function persistAccountingReportSnapshot(rowsInPdf, month, year) {
+        const season = getAccountingReportSeason(month, year);
+        if (!season || !rowsInPdf?.length) return;
+        const payload = rowsInPdf.map((r, i) => ({
+            season_id: season.id,
+            year,
+            month,
+            swimmer_id: r.swimmer.id,
+            payment_plan: r.paymentPlan || 'monthly',
+            fee: Math.round((Number(r.netFee) || 0) * 100) / 100,
+            membership: rowIncludesMembership(r, month, year) ? getMembershipFeeAmount() : 0,
+            sort_order: i + 1,
+            exported_at: new Date().toISOString()
+        }));
+        try {
+            let del = supabase
+                .from('accounting_report_snapshots')
+                .delete()
+                .eq('season_id', season.id)
+                .eq('year', year)
+                .eq('month', month);
+            if (accountingPlanFilter) del = del.eq('payment_plan', accountingPlanFilter);
+            const { error: delErr } = await del;
+            if (delErr) throw delErr;
+            const { error } = await supabase.from('accounting_report_snapshots').insert(payload);
+            if (error) throw error;
+        } catch (e) {
+            console.warn('Obračun ob prenosu PDF ni shranjen:', e.message || e);
+        }
+    }
+
     async function saveAccountingReportOrder() {
         const month = currentAccountingReportMonth;
         const year = currentAccountingReportYear;
@@ -12018,6 +12281,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             pdfMake.createPdf(docDefinition).download(`Razpored_PKL_vadnine_${fileSlug}.pdf`);
             // Vrstni red tega PDF postane vrstni red sezone (naslednji mesec enako, novi na dno)
             await persistAccountingReportOrderFromExport([...rows, ...allRows.filter(r => !rows.includes(r))], month, year);
+            // Obračun (kar je na PDF) se shrani za letno poročilo
+            await persistAccountingReportSnapshot(rows, month, year);
             showMessage(skipped > 0
                 ? `PDF je prenesen (${returningInPdf} ponavljajočih; izpuščenih ${skipped} z vadnino 0 €).`
                 : `PDF je prenesen (${returningInPdf} ponavljajočih plavalcev).`, 'success');

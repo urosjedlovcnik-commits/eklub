@@ -1231,12 +1231,18 @@
                 <option value="oly">Samo OLY (vadninski zapisi z OLY v obdobju sezone)</option>
               </select>
             </label>
+            <label>Finance:
+              <select id="seasonReportFinanceMode" style="min-width:240px" title="Stanje danes: obračuni do vključno tekočega meseca in stroški teh mesecev. Projekcija: pretekli meseci iz obračunov, prihodnji po projekciji, stroški cele sezone.">
+                <option value="live">Stanje danes (do tekočega meseca)</option>
+                <option value="projection">Projekcija (konec sezone)</option>
+              </select>
+            </label>
             <button type="button" class="btn ok" id="generateSeasonReportBtn">Izračunaj poročilo</button>
           </div>
           <p class="muted" style="font-size:13px;margin-bottom:12px">
             <strong>Jutranji treningi:</strong> začetek termina pred 12:00. <strong>Popoldanski:</strong> od 12:00 naprej.
             <strong>Udeležba:</strong> prisotni in možni se štejeta za iste kombinacije dan + termin sezone + plavalec z dodeljenim terminom (označena prisotnost).
-            Poročilo loči <strong>dejansko vneseno</strong> (do zdaj) in <strong>projekcijo za celo sezono</strong> (pričakovani prihodki glede na načine plačila, OLY in članarine).
+            <strong>Finance:</strong> pretekli meseci iz obračunov (PDF za računovodstvo), prihodnji po projekciji — preklop med <strong>stanjem danes</strong> in <strong>projekcijo za konec sezone</strong>.
           </p>
           <div id="seasonReportOutput"></div>
         </div>
