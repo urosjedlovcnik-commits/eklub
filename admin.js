@@ -9881,52 +9881,116 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     /**
-     * OLY (jutranja rekreacija): OLY plača izvedene ure terminov torek in četrtek 07:15–08:15
-     * po urni postavki, v treh izplačilih na sezono (Q4 okt–dec, Q1 jan–mar, Q2 apr–jun).
-     * September (Q3) ni plačan. Ure = izvedeni termini (deaktivirani ne štejejo).
+     * OLY (jutranja rekreacija): OLY plača izvedene ure terminov torek in četrtek zjutraj po urni postavki,
+     * največ 60 terminov na sezono (75,93 € × 60 = 4.555,80 €), v treh izplačilih
+     * (Q4 okt–dec, Q1 jan–mar, Q2 apr–jun). September ni plačan in ne šteje med 60.
+     * Ure = izvedeni termini (deaktivirani ne štejejo); po 60. terminu se ne štejejo več.
      */
     const OLY_HOURLY_RATE_EUR = 75.93;
+    const OLY_SESSIONS_PER_SEASON = 60;
+    const OLY_TERM_START_DEFAULT = '06:15';
+    /** Sezona 2025/26: OLY termin je bil ob 07:15 (od novembra) */
+    const OLY_TERM_START_BY_SEASON = { '2025/2026': '07:15' };
     const OLY_QUARTERS = [
         { key: 'Q4', label: 'oktober – december', months: [10, 11, 12] },
         { key: 'Q1', label: 'januar – marec', months: [1, 2, 3] },
         { key: 'Q2', label: 'april – junij', months: [4, 5, 6] }
     ];
 
-    function isOlyPaidTerm(term) {
-        return (term.day === 2 || term.day === 4) && String(term.start_time || '').slice(0, 5) === '07:15';
+    function getOlyTermStart(seasonId) {
+        const season = seasonId ? seasons.find(x => x.id === seasonId) : null;
+        return (season && OLY_TERM_START_BY_SEASON[String(season.name || '').trim()]) || OLY_TERM_START_DEFAULT;
+    }
+
+    function isOlyPaidTerm(term, seasonId) {
+        return (term.day === 2 || term.day === 4) && String(term.start_time || '').slice(0, 5) === getOlyTermStart(seasonId);
     }
 
     function getOlyQuarterForMonth(month) {
         return OLY_QUARTERS.find(q => q.months.includes(Number(month))) || null;
     }
 
-    function formatOlyTermsLabel() {
-        return 'torek in četrtek 07:15–08:15';
+    function formatOlyTermsLabel(seasonId) {
+        const st = getOlyTermStart(seasonId);
+        const [h, m] = st.split(':').map(Number);
+        const et = `${String(h + 1).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+        return `torek in četrtek ${st}–${et}, največ ${OLY_SESSIONS_PER_SEASON} terminov na sezono`;
     }
 
-    /** Izvedene ure OLY terminov v mesecu (statusi terminov morajo biti naloženi za ta mesec) */
+    /**
+     * Izvedeni plačani OLY termini sezone po vrsti (okt–jun), največ 60.
+     * Statusi terminov morajo biti naloženi od začetka sezone.
+     */
+    function getOlySeasonSessions(seasonId) {
+        const season = seasonId ? seasons.find(x => x.id === seasonId) : null;
+        if (!season?.date_from || !season?.date_to) return null;
+        const seasonTermIds = getAdminSeasonTermIdsForSeason(seasonId);
+        const olyTerms = TERMS
+            .filter(t => isOlyPaidTerm(t, seasonId) && seasonTermIds.has(t.id))
+            .sort((a, b) => String(a.start_time).localeCompare(String(b.start_time)));
+        const out = [];
+        if (!olyTerms.length) return out;
+        const [fy, fm, fd] = String(season.date_from).slice(0, 10).split('-').map(Number);
+        const [ty, tm, td] = String(season.date_to).slice(0, 10).split('-').map(Number);
+        const end = new Date(ty, tm - 1, td);
+        for (let d = new Date(fy, fm - 1, fd); d <= end && out.length < OLY_SESSIONS_PER_SEASON; d.setDate(d.getDate() + 1)) {
+            const month = d.getMonth() + 1;
+            if (!getOlyQuarterForMonth(month)) continue;
+            const dow = d.getDay() === 0 ? 7 : d.getDay();
+            const ymd = iso(d);
+            for (const term of olyTerms) {
+                if (out.length >= OLY_SESSIONS_PER_SEASON) break;
+                if (term.day !== dow || ymd < term.date_from || ymd > term.date_to) continue;
+                if (getTermStatus(d, term.id).status === 'inactive') continue;
+                const st = new Date(`2000-01-01T${term.start_time}`);
+                const et = new Date(`2000-01-01T${term.end_time}`);
+                out.push({ ymd, year: d.getFullYear(), month, hours: (et - st) / 3600000, n: out.length + 1 });
+            }
+        }
+        return out;
+    }
+
+    /** Kratka opomba: kdaj je po koledarju 60. OLY termin */
+    function formatOlyCapNote(seasonId) {
+        const list = getOlySeasonSessions(seasonId) || [];
+        if (!list.length) return '';
+        const last = list[list.length - 1];
+        const d = last.ymd.split('-').reverse().join('.');
+        return list.length >= OLY_SESSIONS_PER_SEASON
+            ? `${OLY_SESSIONS_PER_SEASON}. termin po koledarju: ${d}`
+            : `po koledarju ${list.length} od ${OLY_SESSIONS_PER_SEASON} terminov (zadnji ${d})`;
+    }
+
+    /** Izvedene ure OLY terminov v mesecu (z omejitvijo 60 terminov na sezono) */
     function getOlyRevenueForMonth(year, month, seasonId) {
+        year = Number(year);
+        month = Number(month);
         const empty = { sessions: 0, hours: 0, amount: 0, rate: OLY_HOURLY_RATE_EUR, quarter: null };
         const quarter = getOlyQuarterForMonth(month);
         if (!quarter) return empty;
-        const seasonTermIds = seasonId ? getAdminSeasonTermIdsForSeason(seasonId) : null;
-        const olyTerms = TERMS.filter(t => isOlyPaidTerm(t) && (!seasonTermIds || seasonTermIds.has(t.id)));
-        if (!olyTerms.length) return { ...empty, quarter };
-        const start = new Date(year, month - 1, 1);
-        const end = new Date(year, month, 0);
         let sessions = 0;
         let hours = 0;
-        for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
-            const dow = d.getDay() === 0 ? 7 : d.getDay();
-            const ymd = iso(d);
-            olyTerms.forEach(term => {
-                if (term.day !== dow || ymd < term.date_from || ymd > term.date_to) return;
-                if (getTermStatus(d, term.id).status === 'inactive') return;
-                const st = new Date(`2000-01-01T${term.start_time}`);
-                const et = new Date(`2000-01-01T${term.end_time}`);
+        const list = getOlySeasonSessions(seasonId);
+        if (list) {
+            list.forEach(x => {
+                if (x.year !== year || x.month !== month) return;
                 sessions++;
-                hours += (et - st) / 3600000;
+                hours += x.hours;
             });
+        } else {
+            // Brez sezone: vsi izvedeni termini v mesecu (brez omejitve)
+            const olyTerms = TERMS.filter(t => isOlyPaidTerm(t, null));
+            const end = new Date(year, month, 0);
+            for (let d = new Date(year, month - 1, 1); d <= end; d.setDate(d.getDate() + 1)) {
+                const dow = d.getDay() === 0 ? 7 : d.getDay();
+                const ymd = iso(d);
+                olyTerms.forEach(term => {
+                    if (term.day !== dow || ymd < term.date_from || ymd > term.date_to) return;
+                    if (getTermStatus(d, term.id).status === 'inactive') return;
+                    sessions++;
+                    hours += (new Date(`2000-01-01T${term.end_time}`) - new Date(`2000-01-01T${term.start_time}`)) / 3600000;
+                });
+            }
         }
         return { sessions, hours, amount: Math.round(hours * OLY_HOURLY_RATE_EUR * 100) / 100, rate: OLY_HOURLY_RATE_EUR, quarter };
     }
@@ -10459,7 +10523,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           </div>
 
           <div class="sr-section-title">OLY izplačila (jutranja rekreacija)</div>
-          <p class="sr-section-sub">${escapeHtml(formatOlyTermsLabel())} · ${fmtEur(OLY_HOURLY_RATE_EUR)} na uro · 3 izplačila na sezono (september ni plačan) · ure = izvedeni termini (deaktivirani ne štejejo)</p>
+          <p class="sr-section-sub">${escapeHtml(formatOlyTermsLabel(season.id))} (${fmtEur(OLY_HOURLY_RATE_EUR * OLY_SESSIONS_PER_SEASON)}) · ${fmtEur(OLY_HOURLY_RATE_EUR)} na uro · 3 izplačila (september ni plačan) · deaktivirani termini ne štejejo${formatOlyCapNote(season.id) ? ' · ' + escapeHtml(formatOlyCapNote(season.id)) : ''}</p>
           <div class="sr-table-wrap">
             <table class="sr-table">
               <thead><tr><th>Izplačilo</th><th>Ure po mesecih</th><th class="num">Ure</th><th class="num">Urna postavka</th><th class="num">Znesek</th><th>Stanje</th></tr></thead>
@@ -10474,7 +10538,7 @@ document.addEventListener('DOMContentLoaded', async () => {
               <strong>Skupna prisotnost</strong> je vsota vseh zabeleženih prisotnosti / vsota vseh možnih obiskov (vsi dnevi, termini sezone in dodeljeni plavalci). Jutro in popoldan ločeno po uri začetka termina.<br>
               <strong>Pretekli meseci</strong> (do vključno tekočega): <em>obračun</em> = kar je bilo na PDF za računovodstvo (shrani se ob vsakem prenosu PDF); <em>izračun</em> = mesec brez shranjenega obračuna, izračunan enako kot PDF.<br>
               <strong>Projekcija</strong> (prihodnji meseci): mesečni plačniki vsak mesec, 2×/enkrat v obračunskih mesecih; pričakovane članarine ${getMembershipFeeAmount()} € za plavalce, ki jim še ni bila obračunana (OLY ne plačajo).<br>
-              <strong>OLY</strong>: izvedene ure terminov ${escapeHtml(formatOlyTermsLabel())} × ${fmtEur(OLY_HOURLY_RATE_EUR)}; izplačila Q4 (okt–dec), Q1 (jan–mar), Q2 (apr–jun).<br>
+              <strong>OLY</strong>: izvedene ure terminov ${escapeHtml(formatOlyTermsLabel(season.id))} × ${fmtEur(OLY_HOURLY_RATE_EUR)}; september ne šteje, po 60. terminu se ure ne štejejo več; izplačila Q4 (okt–dec), Q1 (jan–mar), Q2 (apr–jun).<br>
               <strong>Stroški</strong>: objekti + trenerji + vodenje za prikazane mesece (ročni vnos v Finance ali izračun).
             </p>
           </details>
@@ -10687,7 +10751,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     },
                     { text: 'Vir: obračun = shranjen obračun (PDF za računovodstvo); izračun = mesec brez shranjenega obračuna, izračunan enako kot PDF; projekcija = pričakovano glede na načine plačila.', style: 'note' },
                     h1('4. OLY izplačila (jutranja rekreacija)'),
-                    { text: `${formatOlyTermsLabel()} · ${eur(OLY_HOURLY_RATE_EUR)} na uro · ure = izvedeni termini (deaktivirani ne štejejo) · september ni plačan.`, style: 'note', margin: [0, 0, 0, 4] },
+                    { text: `${formatOlyTermsLabel(season.id)} (${eur(OLY_HOURLY_RATE_EUR * OLY_SESSIONS_PER_SEASON)}) · ${eur(OLY_HOURLY_RATE_EUR)} na uro · deaktivirani termini ne štejejo · september ni plačan${formatOlyCapNote(season.id) ? ' · ' + formatOlyCapNote(season.id) : ''}.`, style: 'note', margin: [0, 0, 0, 4] },
                     {
                         table: { headerRows: 1, widths: [130, '*', 50, 70, 80, 70], body: olyBody },
                         layout: tableLayout,
@@ -10881,7 +10945,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
             });
             
-            // OLY: izvedene ure jutranje rekreacije (tor/čet 07:15) × urna postavka
+            // OLY: izvedene ure jutranje rekreacije (tor/čet zjutraj, največ 60 terminov na sezono) × urna postavka
+            if (season?.date_from) {
+                const monthEndYmd = iso(endDate);
+                await loadTermStatusForDateRange(season.date_from, monthEndYmd < season.date_to ? monthEndYmd : season.date_to);
+            }
             const olyMonthInfo = getOlyRevenueForMonth(year, month, seasonId);
             olyContributions = olyMonthInfo.amount;
             totalRevenue += olyContributions;
@@ -11181,7 +11249,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         <tr>
                             <td>OLY (jutranja rekreacija)</td>
                             <td>${olyContributions.toFixed(2)} €</td>
-                            <td>${String(olyMonthInfo.hours).replace('.', ',')} ur (${escapeHtml(formatOlyTermsLabel())}) × ${String(OLY_HOURLY_RATE_EUR).replace('.', ',')} € · izplačilo ${escapeHtml(olyMonthInfo.quarter?.key || '')} · ${olySwimmersThisMonth} OLY plavalcev</td>
+                            <td>${String(olyMonthInfo.hours).replace('.', ',')} ur (${escapeHtml(formatOlyTermsLabel(seasonId))}) × ${String(OLY_HOURLY_RATE_EUR).replace('.', ',')} € · izplačilo ${escapeHtml(olyMonthInfo.quarter?.key || '')} · ${olySwimmersThisMonth} OLY plavalcev</td>
                         </tr>
                         ` : ''}
                         <tr>
