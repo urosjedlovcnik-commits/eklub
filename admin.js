@@ -1301,6 +1301,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         return Math.round(f * (v / 100) * 100) / 100;
     }
 
+    /** Ročno izbran € pri popustu 0 (sicer je privzeta enota %) — ključ swimmerId|month|year */
+    const discountUnitEurChoice = new Set();
+    /** Enota za prikaz: shranjen popust > 0 obdrži svojo enoto; brez popusta je privzeto % */
+    function getDisplayDiscountIsPercent(swimmerId, month, year, discount, storedIsPercent) {
+        if ((Number(discount) || 0) > 0) return !!storedIsPercent;
+        return !discountUnitEurChoice.has(`${swimmerId}|${month}|${year}`);
+    }
+
     const DISCOUNT_UNIT_STORAGE_KEY = 'eklub_discount_is_percent';
     function getStoredDiscountIsPercent(swimmerId, month, year) {
         try {
@@ -1322,6 +1330,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     let swimmerFeesPlanFilter = sessionStorage.getItem('eklub_fees_plan_filter') || '';
     let swimmerFeesOlyFilter = sessionStorage.getItem('eklub_fees_oly_filter') || '';
+    let swimmerFeesMembershipFilter = sessionStorage.getItem('eklub_fees_membership_filter') || '';
     let accountingPlanFilter = sessionStorage.getItem('eklub_accounting_plan_filter') || '';
     /** OLY plavalci v trenutni admin sezoni — nikoli ne plačajo članarine */
     let olySwimmerIdsForAdminSeason = new Set();
@@ -10550,6 +10559,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         } else if (swimmerFeesOlyFilter === 'non_oly') {
             sortedSwimmers = sortedSwimmers.filter(s => swimmerFees[s.id]?.is_oly !== true);
         }
+        // Brez članarine = ni OLY in članarina v tej sezoni ni obračunana v nobenem mesecu
+        const isMissingMembership = (s) => !!seasonId
+            && swimmerFees[s.id]?.is_oly !== true
+            && !isOlySwimmer(s.id)
+            && !getMembershipChargedPeriod(s.id, seasonId);
+        if (swimmerFeesMembershipFilter === 'missing') {
+            sortedSwimmers = sortedSwimmers.filter(isMissingMembership);
+        }
+        const missingMembershipCount = sortedSwimmers.filter(isMissingMembership).length;
 
         const planFilterOptsHtml = [
             ['', 'Vsi načini'],
@@ -10569,11 +10587,17 @@ document.addEventListener('DOMContentLoaded', async () => {
             <label style="font-size:14px;display:flex;align-items:center;gap:6px">OLY:
               <select id="swimmerFeesOlyFilter" style="padding:6px 8px;border-radius:6px;border:1px solid var(--border)">${olyFilterOptsHtml}</select>
             </label>
+            <label style="font-size:14px;display:flex;align-items:center;gap:6px" title="Članarina za izbrano sezono še ni obračunana v nobenem mesecu">Članarina:
+              <select id="swimmerFeesMembershipFilter" style="padding:6px 8px;border-radius:6px;border:1px solid var(--border)">
+                <option value="">Vsi</option>
+                <option value="missing"${swimmerFeesMembershipFilter === 'missing' ? ' selected' : ''}>Brez članarine</option>
+              </select>
+            </label>
             <button type="button" class="btn pri" id="openAddBillingPersonBtn" title="Oseba za obračun brez terminov (društvo / druga oseba plača)">+ Oseba za obračun</button>`;
 
         if (sortedSwimmers.length === 0) {
             elSwimmerFeesBox.innerHTML = `${feesFilterBarHtml}</div>
-              <p class="muted">Ni oseb za obračun v sezoni <strong>${escapeHtml(seasonName) || '—'}</strong>${swimmerFeesPlanFilter || swimmerFeesOlyFilter ? ' za izbran filter' : ''}. Dodelite termine ali dodajte osebo za obračun.</p>`;
+              <p class="muted">Ni oseb za obračun v sezoni <strong>${escapeHtml(seasonName) || '—'}</strong>${swimmerFeesPlanFilter || swimmerFeesOlyFilter || swimmerFeesMembershipFilter ? ' za izbran filter' : ''}. Dodelite termine ali dodajte osebo za obračun.</p>`;
             bindSwimmerFeesFilters();
             document.getElementById('openAddBillingPersonBtn')?.addEventListener('click', openAddBillingPersonModal);
             return;
@@ -10614,7 +10638,8 @@ document.addEventListener('DOMContentLoaded', async () => {
           </div>`;
         html += `<p class="muted" style="font-size:13px;margin-bottom:10px">Sezona: <strong>${escapeHtml(seasonName) || '—'}</strong> · ${sortedSwimmers.length} plavalcev · ${monthLabel}${factorHint}
             · <span style="display:inline-block;padding:2px 8px;background:#dbeafe;border-radius:4px;color:#1e40af;font-size:12px">Modro = OLY</span>
-            · <span style="display:inline-block;padding:2px 8px;background:#ffedd5;border-radius:4px;color:#9a3412;font-size:12px">Oranžno = samo obračun</span><br>
+            · <span style="display:inline-block;padding:2px 8px;background:#ffedd5;border-radius:4px;color:#9a3412;font-size:12px">Oranžno = samo obračun</span>
+            ${seasonId ? `· <span style="display:inline-block;padding:2px 8px;background:#fee2e2;border-radius:4px;color:#991b1b;font-size:12px" title="Članarina za to sezono še ni obračunana">Brez članarine: <strong>${missingMembershipCount}</strong></span>` : ''}<br>
             <span style="font-size:12px">Obračun: <strong>1. mesec = ${escapeHtml(billing1Label)}</strong> (mesečni = polovica, če je faktor 1/2; enkrat/2× = polni znesek),
             2. obrok: <strong>${escapeHtml(billing2Label)}</strong>. Članarina gre z 1. obračunom. Popust v € ali %.
             Kasnejši začetek: Uredi plavalca → Začetek obračuna.</span></p>`;
@@ -10677,7 +10702,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 fee = (paymentPlan === 'monthly' || isBillingMonth) ? defaultFee : 0;
             }
             let discount = feeData?.discount || 0;
-            const discountIsPercent = !!(feeData?.discount_is_percent);
+            const discountIsPercent = getDisplayDiscountIsPercent(swimmer.id, month, year, discount, feeData?.discount_is_percent);
             const effectiveFee = isOly ? 0 : fee;
             const finalFee = applyDiscountToFee(effectiveFee, discount, discountIsPercent);
             const canCheckOly = olyCount < 15 || isOly;
@@ -10715,6 +10740,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             const membershipPeriod = seasonId ? getMembershipChargedPeriod(swimmer.id, seasonId) : null;
             const membershipHere = !!membershipPeriod && membershipPeriod.month === month && membershipPeriod.year === year;
             const membershipElsewhere = !!membershipPeriod && !membershipHere;
+            const membershipMissing = isMissingMembership(swimmer);
+            const membershipMissingBadge = membershipMissing
+                ? ' <span class="fees-no-membership-badge" title="Članarina za to sezono še ni obračunana v nobenem mesecu">brez članarine</span>'
+                : '';
             const membershipCell = !seasonId
                 ? '<span class="muted">—</span>'
                 : isOly
@@ -10724,7 +10753,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                        <button type="button" class="btn" style="padding:1px 6px;font-size:11px;margin-left:4px" onclick="clearSwimmerMembershipFee('${swimmer.id}')" title="Prekliči obračun članarine">×</button>`
                     : `<input type="checkbox" ${membershipHere ? 'checked' : ''} onchange="updateSwimmerMembershipFee('${swimmer.id}', this.checked, ${month}, ${year})" style="width:18px;height:18px;cursor:pointer" title="Obračunaj članarino v tem mesecu">`;
 
-            const discountUnitSelect = `<select id="discount-unit-${swimmer.id}" onchange="toggleSwimmerDiscountUnit('${swimmer.id}', ${month}, ${year})" ${inputsDisabled ? 'disabled' : ''} style="font-size:12px;padding:4px;max-width:52px" title="Enota popusta">
+            const discountUnitSelect = `<select id="discount-unit-${swimmer.id}" onchange="toggleSwimmerDiscountUnit('${swimmer.id}', ${month}, ${year})" ${inputsDisabled ? 'disabled' : ''} style="font-size:12px;padding:4px;width:52px;min-width:52px;max-width:52px" title="Enota popusta">
                 <option value="eur"${!discountIsPercent ? ' selected' : ''}>€</option>
                 <option value="pct"${discountIsPercent ? ' selected' : ''}>%</option>
             </select>`;
@@ -10747,7 +10776,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             rowCount++;
             html += `
                 <tr ${rowStyle}>
-                    <td>${swimmer.first_name} ${swimmer.last_name}${olyBadge}${billingOnlyBadge}${removeBillingBtn}</td>
+                    <td>${swimmer.first_name} ${swimmer.last_name}${olyBadge}${billingOnlyBadge}${membershipMissingBadge}${removeBillingBtn}</td>
                     <td>${termsDisplay}</td>
                     <td>${planSelect}${planHint}${lateStartNote}${notBillingNote}</td>
                     <td class="swimmer-fees-term-count" title="${termCount} ${termCount === 1 ? 'termin' : 'terminov'} na teden">${termCountLabel}</td>
@@ -10760,7 +10789,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         ${discountUnitSelect}
                     </td>
                     <td><strong>${isBillingMonth ? finalFee.toFixed(2) + '€' : '—'}</strong></td>
-                    <td style="text-align:center">${membershipCell}</td>
+                    <td style="text-align:center${membershipMissing ? ';background:#fee2e2;box-shadow:inset 0 0 0 2px #fca5a5' : ''}">${membershipCell}</td>
                     <td style="text-align: center;">
                         <input type="checkbox" id="oly-${swimmer.id}" ${isOly ? 'checked' : ''} ${canEditOly ? '' : 'disabled'} onchange="updateSwimmerOly('${swimmer.id}', this.checked, ${month}, ${year})" style="cursor: pointer; width: 20px; height: 20px;">
                         ${!canCheckOly && !isOly ? '<span style="font-size: 11px; color: #999; display: block;">Max 15</span>' : ''}
@@ -10845,6 +10874,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         document.getElementById('swimmerFeesOlyFilter')?.addEventListener('change', e => {
             swimmerFeesOlyFilter = e.target.value || '';
             sessionStorage.setItem('eklub_fees_oly_filter', swimmerFeesOlyFilter);
+            refreshSwimmerFees();
+        });
+        document.getElementById('swimmerFeesMembershipFilter')?.addEventListener('change', e => {
+            swimmerFeesMembershipFilter = e.target.value || '';
+            sessionStorage.setItem('eklub_fees_membership_filter', swimmerFeesMembershipFilter);
             refreshSwimmerFees();
         });
     }
@@ -11782,6 +11816,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         const fee = parseFloat(feeInput?.value) || 0;
         const converted = convertDiscountUnit(fee, input.value, fromUnit, toUnit);
         input.value = converted;
+        const unitKey = `${swimmerId}|${month}|${year}`;
+        if (toUnit === 'eur') discountUnitEurChoice.add(unitKey);
+        else discountUnitEurChoice.delete(unitKey);
         await updateSwimmerDiscount(swimmerId, converted, month, year, toUnit === 'pct');
     };
     
