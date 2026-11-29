@@ -889,6 +889,20 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
     
+    /** Dnevi v tednu brez terminov v tem mesecu (npr. pet, sob, ned) so ožji stolpci. */
+    function setDayColumnWidths(y, m) {
+      const used = new Array(7).fill(false);
+      for (let d = 1; d <= daysInMonth(y, m); d++) {
+        const date = new Date(y, m, d);
+        const cached = termsCache.get(`${y}-${m}-${d}`);
+        if ((cached || getTermsForDate(date)).length) used[(date.getDay() + 6) % 7] = true;
+      }
+      const cols = used.map(u => (u ? 'minmax(0,1fr)' : 'minmax(0,.45fr)')).join(' ');
+      elCalendarGrid.style.gridTemplateColumns = cols;
+      const head = document.querySelector('.calendar-head');
+      if (head) head.style.gridTemplateColumns = cols;
+    }
+
     function renderMonth(withStatusColors = true){
       const y=viewDate.getFullYear(), m=viewDate.getMonth();
       elMonthLabel.textContent = new Date(y,m,1).toLocaleDateString("sl-SI", {month:"long",year:"numeric"});
@@ -982,6 +996,7 @@ document.addEventListener('DOMContentLoaded', () => {
       // Enkratna DOM manipulacija
       elCalendarGrid.innerHTML = "";
       elCalendarGrid.appendChild(fragment);
+      setDayColumnWidths(y, m);
     }
 
     // ===== NOV MODAL: izbira termina na določen dan (za mobilno verzijo) =====
