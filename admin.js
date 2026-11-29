@@ -1262,7 +1262,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!season) return paymentPlan === 'monthly';
         const { billing1, billing2 } = getSeasonBillingSchedule(season);
         const matches = (b) => month === b.month && year === b.year;
-        const start = swimmerId ? getSwimmerBillingStart(swimmerId, seasonId || season.id) : null;
+        // Obroki / enkratno: ročni začetek obračuna ali mesec prve dodelitve termina
+        const start = swimmerId ? getSwimmerSeasonStartPeriod(swimmerId, seasonId || season.id) : null;
         const afterStart = (b) => !start || yearMonthValue(b.year, b.month) >= yearMonthValue(start.year, start.month);
 
         if (paymentPlan === 'lump_sum') {
@@ -1278,8 +1279,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (matches(billing2) && afterStart(billing2)) return true;
             if (start && month === start.month && year === start.year) {
                 const sv = yearMonthValue(start.year, start.month);
+                // Začetek med obrokoma → 1. obrok v mesecu začetka; začetek po 2. obroku → 2. obrok v mesecu začetka
                 if (sv > yearMonthValue(billing1.year, billing1.month)
-                    && sv < yearMonthValue(billing2.year, billing2.month)) {
+                    && sv !== yearMonthValue(billing2.year, billing2.month)
+                    && isMonthInSeason(month, year, season)) {
                     return true;
                 }
             }
@@ -1543,6 +1546,58 @@ document.addEventListener('DOMContentLoaded', async () => {
         return Math.round(base * factor * 100) / 100;
     }
 
+    /** Koliko mesecev pokriva cena po ceniku: enkratno = cela sezona, obrok = polovica */
+    const PLAN_PRICE_MONTHS = { lump_sum: 9, two_installments: 4.5 };
+
+    /**
+     * Enkratno plačilo / obrok pri kasnejšem začetku (prva dodelitev termina ali ročni začetek obračuna):
+     * cena − zamujeni meseci × (cena / mesecev po ceniku). Zamujeni meseci štejejo s faktorjem sezone
+     * (npr. september ½). Pri dveh obrokih se šteje le obdobje obroka (1.: do 2. obroka, 2.: od 2. obroka).
+     */
+    function getSwimmerPlanFeeInfo(swimmerId, seasonId, termCount, paymentPlan, season, month, year) {
+        const base = getDefaultSwimmerFeeByTermCount(termCount, paymentPlan);
+        const months = PLAN_PRICE_MONTHS[paymentPlan] || 0;
+        const none = { fee: base, base, missed: 0, months };
+        if (!swimmerId || !season || !months || !(base > 0) || isShortSeason(season)) return none;
+        const start = getSwimmerSeasonStartPeriod(swimmerId, seasonId || season.id);
+        if (!start) return none;
+        const { billing1, billing2 } = getSeasonBillingSchedule(season);
+        const b2v = yearMonthValue(billing2.year, billing2.month);
+        let from = billing1;
+        let toV = Infinity;
+        if (paymentPlan === 'two_installments') {
+            if (yearMonthValue(year, month) >= b2v) from = billing2;
+            else toV = b2v;
+        }
+        const startV = yearMonthValue(start.year, start.month);
+        let missed = 0;
+        let cur = { ...from };
+        for (let i = 0; i < 24; i++) {
+            const v = yearMonthValue(cur.year, cur.month);
+            if (v >= startV || v >= toV) break;
+            if (isMonthInSeason(cur.month, cur.year, season)) missed += getSeasonMonthFeeFactor(season, cur.month, cur.year);
+            cur = addCalendarMonths(cur.month, cur.year, 1);
+        }
+        if (!(missed > 0)) return none;
+        const fee = Math.max(0, Math.round(base - missed * base / months));
+        return { fee, base, missed, months };
+    }
+
+    /** Shranjen znesek pri obrokih/enkratnem ni pravi znesek načina (0, mesečna vadnina ali polna cena ob kasnejšem začetku) */
+    function shouldUseDefaultPlanFee(stored, termCount, info) {
+        const s = Number(stored) || 0;
+        if (s === 0) return true;
+        if (s === getDefaultSwimmerFeeByTermCount(termCount, 'monthly')) return true;
+        return info.missed > 0 && s === info.base;
+    }
+
+    /** Opis sorazmernega zneska, npr. »sorazmerno 7,5 / 9 mes.« */
+    function formatPlanProrationNote(info) {
+        if (!info || !(info.missed > 0)) return '';
+        const fmt = (n) => String(Math.round(n * 10) / 10).replace('.', ',');
+        return `sorazmerno ${fmt(info.months - info.missed)} / ${fmt(info.months)} mes. (polna ${info.base} €)`;
+    }
+
     const EMPTY_BILLING_RECORD = {
         payment_plan: 'monthly',
         membership_charged_month: null,
@@ -1715,10 +1770,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         return `<select class="payment-plan-select" onchange="updateSwimmerPaymentPlan('${swimmerId}', this.value)"${dis} style="font-size:12px;max-width:180px">${opts}</select>`;
     }
 
-    function getPaymentPlanBillingHint(paymentPlan, season) {
+    function getPaymentPlanBillingHint(paymentPlan, season, swimmerId = null, seasonId = null) {
         if (!paymentPlan || paymentPlan === 'monthly') return '';
         const { billing1, billing2 } = getSeasonBillingSchedule(season);
         const fmt = (b) => new Date(b.year, b.month - 1, 1).toLocaleDateString('sl-SI', { month: 'long', year: 'numeric' });
+        if (swimmerId && season && getSwimmerSeasonStartPeriod(swimmerId, seasonId || season.id)) {
+            const own = getSwimmerPlanBillingMonths(swimmerId, seasonId || season.id, paymentPlan, season);
+            if (own.length) return `${own.length > 1 ? 'Obroka' : (paymentPlan === 'lump_sum' ? 'Obračun' : 'Obrok')}: ${own.map(fmt).join(', ')}`;
+        }
         if (paymentPlan === 'lump_sum') return `Obračun: ${fmt(billing1)}`;
         if (paymentPlan === 'two_installments') return `Obroka: ${fmt(billing1)}, ${fmt(billing2)}`;
         return '';
@@ -1842,7 +1901,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         const season = seasons.find(s => s.id === seasonId);
         if (!swimmer || !season) return null;
         const termCount = getSwimmerSeasonTermLabels(swimmer).length;
-        const targets = getFeeMonthsForPaymentPlan(paymentPlan, season);
+        const targets = paymentPlan === 'monthly'
+            ? getFeeMonthsForPaymentPlan(paymentPlan, season)
+            : getSwimmerPlanBillingMonths(swimmerId, seasonId, paymentPlan, season);
         if (!targets.length) {
             const fee = getDefaultSwimmerFeeByTermCount(termCount, paymentPlan);
             return { fee, monthsLabel: '' };
@@ -1852,7 +1913,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         for (const { month, year } of targets) {
             const fee = paymentPlan === 'monthly'
                 ? getDefaultSwimmerFeeForMonth(termCount, paymentPlan, season, month, year)
-                : getDefaultSwimmerFeeByTermCount(termCount, paymentPlan);
+                : getSwimmerPlanFeeInfo(swimmerId, seasonId, termCount, paymentPlan, season, month, year).fee;
             lastFee = fee;
             await upsertSwimmerFeePreservingMeta(swimmerId, fee, month, year);
         }
@@ -1860,6 +1921,20 @@ document.addEventListener('DOMContentLoaded', async () => {
             .map(({ month, year }) => new Date(year, month - 1, 1).toLocaleDateString('sl-SI', { month: 'long', year: 'numeric' }))
             .join(', ');
         return { fee: lastFee, monthsLabel };
+    }
+
+    /** Meseci obračuna obrokov / enkratnega plačila za plavalca (upošteva kasnejši začetek) */
+    function getSwimmerPlanBillingMonths(swimmerId, seasonId, paymentPlan, season) {
+        if (!season) return [];
+        const { billing1 } = getSeasonBillingSchedule(season);
+        const out = [];
+        let cur = { ...billing1 };
+        for (let i = 0; i < 14; i++) {
+            if (!isMonthInSeason(cur.month, cur.year, season)) break;
+            if (isBillingMonthForPlan(paymentPlan, cur.month, cur.year, season, swimmerId, seasonId)) out.push({ ...cur });
+            cur = addCalendarMonths(cur.month, cur.year, 1);
+        }
+        return out;
     }
 
     function getFeeMonthsForPaymentPlan(paymentPlan, season) {
@@ -9608,14 +9683,14 @@ document.addEventListener('DOMContentLoaded', async () => {
                             ? !!row.discount_is_percent
                             : getStoredDiscountIsPercent(swimmer.id, month, year);
                         const stored = Number(row.monthly_fee) || 0;
-                        const monthlyDefault = getDefaultSwimmerFeeByTermCount(termCount, 'monthly');
-                        if (stored === 0 || stored === monthlyDefault) {
-                            fromRegular += getDefaultSwimmerFeeByTermCount(termCount, 'two_installments');
+                        const planInfo = getSwimmerPlanFeeInfo(swimmer.id, season.id, termCount, 'two_installments', season, month, year);
+                        if (shouldUseDefaultPlanFee(stored, termCount, planInfo)) {
+                            fromRegular += planInfo.fee;
                         } else {
                             fromRegular += applyDiscountToFee(stored, row.discount, isPct);
                         }
                     } else {
-                        fromRegular += getDefaultSwimmerFeeByTermCount(termCount, 'two_installments');
+                        fromRegular += getSwimmerPlanFeeInfo(swimmer.id, season.id, termCount, 'two_installments', season, month, year).fee;
                     }
                     feeMonthsProjected++;
                 }
@@ -9632,14 +9707,14 @@ document.addEventListener('DOMContentLoaded', async () => {
                             ? !!row.discount_is_percent
                             : getStoredDiscountIsPercent(swimmer.id, month, year);
                         const stored = Number(row.monthly_fee) || 0;
-                        const monthlyDefault = getDefaultSwimmerFeeByTermCount(termCount, 'monthly');
-                        if (stored === 0 || stored === monthlyDefault) {
-                            fromRegular += getDefaultSwimmerFeeByTermCount(termCount, 'lump_sum');
+                        const planInfo = getSwimmerPlanFeeInfo(swimmer.id, season.id, termCount, 'lump_sum', season, month, year);
+                        if (shouldUseDefaultPlanFee(stored, termCount, planInfo)) {
+                            fromRegular += planInfo.fee;
                         } else {
                             fromRegular += applyDiscountToFee(stored, row.discount, isPct);
                         }
                     } else {
-                        fromRegular += getDefaultSwimmerFeeByTermCount(termCount, 'lump_sum');
+                        fromRegular += getSwimmerPlanFeeInfo(swimmer.id, season.id, termCount, 'lump_sum', season, month, year).fee;
                     }
                     feeMonthsProjected++;
                 }
@@ -10535,15 +10610,20 @@ document.addEventListener('DOMContentLoaded', async () => {
     function resolveSwimmerNetFee(swimmer, feeRow, seasonId, season, month = null, year = null) {
         const termLabels = getSwimmerSeasonTermLabels(swimmer);
         const plan = getSwimmerPaymentPlan(swimmer.id, seasonId);
-        const defaultFee = (month != null && year != null)
-            ? getDefaultSwimmerFeeForMonth(termLabels.length, plan, season, month, year)
-            : getDefaultSwimmerFeeByTermCount(termLabels.length, plan);
+        const planInfo = (plan !== 'monthly' && month != null && year != null)
+            ? getSwimmerPlanFeeInfo(swimmer.id, seasonId, termLabels.length, plan, season, month, year)
+            : null;
+        const defaultFee = planInfo
+            ? planInfo.fee
+            : (month != null && year != null)
+                ? getDefaultSwimmerFeeForMonth(termLabels.length, plan, season, month, year)
+                : getDefaultSwimmerFeeByTermCount(termLabels.length, plan);
         let fee;
         if (feeRow) {
             fee = parseFloat(feeRow.monthly_fee != null ? feeRow.monthly_fee : feeRow.fee || 0);
             if (plan !== 'monthly' && feeRow.is_oly !== true) {
-                const monthlyDefault = getDefaultSwimmerFeeByTermCount(termLabels.length, 'monthly');
-                if (fee === 0 || fee === monthlyDefault) fee = defaultFee;
+                const info = planInfo || { base: defaultFee, missed: 0 };
+                if (shouldUseDefaultPlanFee(fee, termLabels.length, info)) fee = defaultFee;
             }
         } else {
             fee = defaultFee;
@@ -10742,8 +10822,13 @@ document.addEventListener('DOMContentLoaded', async () => {
             const billingOnly = isBillingOnlySwimmer(swimmer.id, seasonId);
             const isBillingMonth = shouldIncludeSwimmerInBillingMonth(swimmer.id, month, year, season, seasonId);
             const monthInSeason = isMonthInSeason(month, year, season);
-            const billingHint = getPaymentPlanBillingHint(paymentPlan, season);
-            const defaultFee = getDefaultSwimmerFeeForMonth(termCount, paymentPlan, season, month, year);
+            const billingHint = getPaymentPlanBillingHint(paymentPlan, season, swimmer.id, seasonId);
+            const planFeeInfo = paymentPlan !== 'monthly'
+                ? getSwimmerPlanFeeInfo(swimmer.id, seasonId, termCount, paymentPlan, season, month, year)
+                : null;
+            const defaultFee = planFeeInfo
+                ? planFeeInfo.fee
+                : getDefaultSwimmerFeeForMonth(termCount, paymentPlan, season, month, year);
 
             if (!feeData && isPastMonth) continue;
 
@@ -10751,13 +10836,13 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (isOly) {
                 fee = 0;
             } else if (!isBillingMonth && paymentPlan !== 'monthly') {
-                // V mesecu, ki ni obračunski, pokaži znesek obroka/enkratnega (ne stare mesečne vadnine)
-                fee = defaultFee;
+                // V mesecu, ki ni obračunski, pokaži polni znesek obroka/enkratnega (ne stare mesečne vadnine)
+                fee = planFeeInfo ? planFeeInfo.base : defaultFee;
             } else if (feeData) {
                 const stored = Number(feeData.fee);
-                const monthlyDefault = getDefaultSwimmerFeeByTermCount(termCount, 'monthly');
                 // Stara mesečna vadnina (ali 0) ob načinu obrokov/enkratno → zamenjaj s privzetim zneskom načina
-                if (paymentPlan !== 'monthly' && isBillingMonth && (stored === 0 || stored === monthlyDefault)) {
+                // (pri kasnejšem začetku tudi polna cena → sorazmerni znesek)
+                if (paymentPlan !== 'monthly' && isBillingMonth && shouldUseDefaultPlanFee(stored, termCount, planFeeInfo)) {
                     fee = defaultFee;
                 } else {
                     fee = stored;
@@ -10803,6 +10888,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                     ? `<br><span style="font-size:11px;color:#92400e" title="Iz prve dodelitve termina v sezoni">Začel: ${escapeHtml(formatBillingMonthLabel(seasonStart))}</span>`
                     : '';
             const notBillingNote = !isBillingMonth ? '<br><span style="font-size:11px;color:#999">Ni mesec obračuna vadnine</span>' : '';
+            const prorationNote = isBillingMonth && !isOly && planFeeInfo && planFeeInfo.missed > 0 && Number(effectiveFee) === planFeeInfo.fee
+                ? `<span style="display:block;font-size:10px;color:#92400e;margin-top:2px;max-width:110px;line-height:1.25" title="Cena − zamujeni meseci × (cena / ${String(planFeeInfo.months).replace('.', ',')})">${escapeHtml(formatPlanProrationNote(planFeeInfo))}</span>`
+                : '';
 
             const membershipPeriod = seasonId ? getMembershipChargedPeriod(swimmer.id, seasonId) : null;
             const membershipHere = !!membershipPeriod && membershipPeriod.month === month && membershipPeriod.year === year;
@@ -10855,7 +10943,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     <td class="swimmer-fees-term-count" title="${termCount} ${termCount === 1 ? 'termin' : 'terminov'} na teden">${termCountLabel}</td>
                     <td style="text-align:right;white-space:nowrap">${attendanceCell}</td>
                     <td>
-                        <input type="number" id="fee-${swimmer.id}" value="${effectiveFee}" min="0" step="0.01" style="width: 80px;" onchange="updateSwimmerFee('${swimmer.id}', this.value, ${month}, ${year})" ${inputsDisabled ? 'disabled' : ''}>
+                        <input type="number" id="fee-${swimmer.id}" value="${effectiveFee}" min="0" step="0.01" style="width: 80px;" onchange="updateSwimmerFee('${swimmer.id}', this.value, ${month}, ${year})" ${inputsDisabled ? 'disabled' : ''}>${prorationNote}
                     </td>
                     <td style="white-space:nowrap">
                         <input type="number" id="discount-${swimmer.id}" value="${discount}" min="0" step="0.01" style="width: 64px;" onchange="updateSwimmerDiscount('${swimmer.id}', this.value, ${month}, ${year}, document.getElementById('discount-unit-${swimmer.id}')?.value === 'pct')" ${inputsDisabled ? 'disabled' : ''}>
@@ -12461,7 +12549,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                             if (isBillingMonthForPlan(plan, month, year, season, swimmer.id, seasonId)) {
                                 const termCount = getSwimmerSeasonTermLabels(swimmer).length;
                                 swimmerFees[swimmer.id] = {
-                                    fee: getDefaultSwimmerFeeByTermCount(termCount, plan),
+                                    fee: getSwimmerPlanFeeInfo(swimmer.id, seasonId, termCount, plan, season, month, year).fee,
                                     discount: 0,
                                     is_oly: false
                                 };
