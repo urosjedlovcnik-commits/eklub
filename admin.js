@@ -150,6 +150,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     /** Načini plačila in članarina: swimmer_id|season_id → { payment_plan, include_membership_fee } */
     let swimmerSeasonBilling = {};
+    /** Prva dodelitev termina v sezoni (iz swimmer_term_assignments): swimmer_id|season_id → 'YYYY-MM-DD' */
+    let swimmerSeasonFirstAssignment = {};
 
     const PAYMENT_PLAN_LABELS = {
         monthly: 'Mesečno',
@@ -1406,10 +1408,44 @@ document.addEventListener('DOMContentLoaded', async () => {
             return { month: viewingMonth, year: viewingYear };
         }
         if (swimmerId) {
-            const start = getSwimmerBillingStart(swimmerId, season.id);
+            const start = getSwimmerSeasonStartPeriod(swimmerId, season.id);
             if (start) return { ...start };
         }
         return { ...getSeasonFirstInvoiceMonth(season) };
+    }
+
+    /**
+     * Mesec, ko je plavalec začel v sezoni: ročni »Začetek obračuna« ali mesec prve dodelitve
+     * termina (iz baze). Vrne null, če je začel ob začetku sezone (do 1. obračuna).
+     */
+    function getSwimmerSeasonStartPeriod(swimmerId, seasonId) {
+        const sid = seasonId || getAdminSeasonFilterId();
+        if (!sid) return null;
+        const manual = getSwimmerBillingStart(swimmerId, sid);
+        if (manual) return manual;
+        const d = swimmerSeasonFirstAssignment[`${swimmerId}|${sid}`];
+        if (!d) return null;
+        const season = seasons.find(s => s.id === sid);
+        if (!season || isShortSeason(season)) return null;
+        const start = { month: parseInt(d.slice(5, 7), 10), year: parseInt(d.slice(0, 4), 10) };
+        if (!Number.isFinite(start.month) || !Number.isFinite(start.year)) return null;
+        const first = getSeasonFirstInvoiceMonth(season);
+        return yearMonthValue(start.year, start.month) > yearMonthValue(first.year, first.month) ? start : null;
+    }
+
+    /** Zapis članarine v bazi (brez preverjanja začetka) */
+    function getStoredMembershipPeriod(swimmerId, seasonId) {
+        const rec = getSwimmerSeasonBillingRecord(swimmerId, seasonId);
+        if (!rec.membership_charged_month || !rec.membership_charged_year) return null;
+        return { month: Number(rec.membership_charged_month), year: Number(rec.membership_charged_year) };
+    }
+
+    /** Članarina je zapisana v mesecu, preden je plavalec začel — v resnici ni bila obračunana */
+    function isMembershipBeforeSwimmerStart(swimmerId, seasonId) {
+        const stored = getStoredMembershipPeriod(swimmerId, seasonId);
+        const start = getSwimmerSeasonStartPeriod(swimmerId, seasonId);
+        return !!stored && !!start
+            && yearMonthValue(stored.year, stored.month) < yearMonthValue(start.year, start.month);
     }
 
     function getSwimmerBillingStart(swimmerId, seasonId) {
@@ -1449,7 +1485,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             const [swimmerId, sid] = key.split('|');
             if (sid !== seasonId) return;
             if (!rec.membership_charged_month || !rec.membership_charged_year) return;
-            if (rec.billing_start_month && rec.billing_start_year) return; // kasnejši začetek — ne premikaj
+            // Kasnejši začetek (ročni ali iz prve dodelitve termina) — ne premikaj pred začetek plavalca
+            if (getSwimmerSeasonStartPeriod(swimmerId, seasonId)) return;
             if (isOlySwimmer(swimmerId)) return; // OLY ne plača članarine
             if (rec.membership_charged_month === first.month && rec.membership_charged_year === first.year) return;
             // Prestavi na prvi obračunski mesec (npr. oktober → september)
@@ -1534,6 +1571,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (isOlySwimmer(swimmerId)) return null;
         const rec = getSwimmerSeasonBillingRecord(swimmerId, seasonId);
         if (!rec.membership_charged_month || !rec.membership_charged_year) return null;
+        // Zapisano pred začetkom plavalca (npr. september, začel novembra) = ni obračunana
+        if (isMembershipBeforeSwimmerStart(swimmerId, seasonId)) return null;
         return { month: rec.membership_charged_month, year: rec.membership_charged_year };
     }
 
@@ -1739,6 +1778,31 @@ document.addEventListener('DOMContentLoaded', async () => {
                     console.warn('Načini plačila niso naloženi:', e3.message || e3);
                 }
             }
+        }
+        await loadSwimmerSeasonFirstAssignments();
+    }
+
+    /** Za vsakega plavalca in sezono najzgodnejši datum dodelitve termina (začetek plavanja v sezoni) */
+    async function loadSwimmerSeasonFirstAssignments() {
+        swimmerSeasonFirstAssignment = {};
+        try {
+            const { data, error } = await supabase
+                .from('swimmer_term_assignments')
+                .select('swimmer_id, term_id, assigned_from_date');
+            if (error) throw error;
+            const termSeason = {};
+            TERMS.forEach(t => { termSeason[t.id] = t.season_id; });
+            (data || []).forEach(row => {
+                const sid = termSeason[row.term_id];
+                const d = row.assigned_from_date ? String(row.assigned_from_date).slice(0, 10) : '';
+                if (!sid || !d) return;
+                const key = `${row.swimmer_id}|${sid}`;
+                if (!swimmerSeasonFirstAssignment[key] || d < swimmerSeasonFirstAssignment[key]) {
+                    swimmerSeasonFirstAssignment[key] = d;
+                }
+            });
+        } catch (e) {
+            console.warn('Dodelitve terminov niso naložene:', e.message || e);
         }
     }
 
@@ -10732,9 +10796,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                 ? `<br><span style="font-size:11px;color:#666">${escapeHtml(billingHint)}</span>`
                 : '';
             const billingStart = getSwimmerBillingStart(swimmer.id, seasonId);
+            const seasonStart = !billingStart && seasonId ? getSwimmerSeasonStartPeriod(swimmer.id, seasonId) : null;
             const lateStartNote = billingStart
                 ? `<br><span style="font-size:11px;color:#92400e">Začetek obračuna: ${escapeHtml(formatBillingMonthLabel(billingStart))}</span>`
-                : '';
+                : seasonStart
+                    ? `<br><span style="font-size:11px;color:#92400e" title="Iz prve dodelitve termina v sezoni">Začel: ${escapeHtml(formatBillingMonthLabel(seasonStart))}</span>`
+                    : '';
             const notBillingNote = !isBillingMonth ? '<br><span style="font-size:11px;color:#999">Ni mesec obračuna vadnine</span>' : '';
 
             const membershipPeriod = seasonId ? getMembershipChargedPeriod(swimmer.id, seasonId) : null;
@@ -10743,6 +10810,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             const membershipMissing = isMissingMembership(swimmer);
             const membershipMissingBadge = membershipMissing
                 ? ' <span class="fees-no-membership-badge" title="Članarina za to sezono še ni obračunana v nobenem mesecu">brez članarine</span>'
+                : '';
+            const storedMembership = seasonId && membershipMissing && isMembershipBeforeSwimmerStart(swimmer.id, seasonId)
+                ? getStoredMembershipPeriod(swimmer.id, seasonId)
+                : null;
+            const membershipBeforeStartNote = storedMembership
+                ? `<span style="display:block;font-size:10px;color:#991b1b;margin-top:2px" title="Članarina je zapisana za mesec, ko plavalec še ni plaval — ni bila obračunana">${escapeHtml(formatMembershipPeriod(storedMembership))} je pred začetkom</span>`
                 : '';
             const membershipCell = !seasonId
                 ? '<span class="muted">—</span>'
@@ -10789,7 +10862,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         ${discountUnitSelect}
                     </td>
                     <td><strong>${isBillingMonth ? finalFee.toFixed(2) + '€' : '—'}</strong></td>
-                    <td style="text-align:center${membershipMissing ? ';background:#fee2e2;box-shadow:inset 0 0 0 2px #fca5a5' : ''}">${membershipCell}</td>
+                    <td style="text-align:center${membershipMissing ? ';background:#fee2e2;box-shadow:inset 0 0 0 2px #fca5a5' : ''}">${membershipCell}${membershipBeforeStartNote}</td>
                     <td style="text-align: center;">
                         <input type="checkbox" id="oly-${swimmer.id}" ${isOly ? 'checked' : ''} ${canEditOly ? '' : 'disabled'} onchange="updateSwimmerOly('${swimmer.id}', this.checked, ${month}, ${year})" style="cursor: pointer; width: 20px; height: 20px;">
                         ${!canCheckOly && !isOly ? '<span style="font-size: 11px; color: #999; display: block;">Max 15</span>' : ''}
@@ -11436,7 +11509,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const total = getAccountingRowTotal(row, month, year);
             const noFee = (Number(row.netFee) || 0) <= 0;
             const returning = isReturningSwimmer(s, seasonId);
-            const billingStart = getSwimmerBillingStart(s.id, seasonId);
+            const billingStart = getSwimmerBillingStart(s.id, seasonId) || getSwimmerSeasonStartPeriod(s.id, seasonId);
             let rowStyle = '';
             if (noFee) rowStyle = ' style="background:#fee2e2"';
             else if (returning) rowStyle = ' style="background:#dbeafe"';
@@ -12411,7 +12484,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                             if (feeDate <= requestedDate) {
                                 swimmerFees[swimmer.id] = {
                                     fee: recentFee.monthly_fee,
-                                    discount: 0,
+                                    discount: Number(recentFee.discount) || 0,
+                                    discount_is_percent: !!recentFee.discount_is_percent,
                                     is_oly: recentFee.is_oly || false
                                 };
                             }
@@ -13134,7 +13208,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                         month: month,
                         year: nextYear,
                         monthly_fee: fee.monthly_fee,
-                        discount: 0 // Brez popusta za nove mesece
+                        // Popust (in enota € / %) se prenese iz decembra
+                        discount: Number(fee.discount) || 0,
+                        discount_is_percent: !!fee.discount_is_percent
                     });
                 });
             }
@@ -13259,7 +13335,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                 month: currentMonth1Based, // 1-based za bazo
                 year: currentYear,
                 monthly_fee: previousFee.monthly_fee,
-                discount: 0, // Brez popusta za nov mesec
+                // Popust (in enota € / %) se prenese iz prejšnjega meseca
+                discount: Number(previousFee.discount) || 0,
+                discount_is_percent: !!previousFee.discount_is_percent,
                 is_oly: previousFee.is_oly || false
             }));
             
