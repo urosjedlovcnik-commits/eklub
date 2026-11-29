@@ -11409,12 +11409,26 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     /**
-     * ID-ji oseb, ki so bile dejansko na PDF seznamu za mesec:
-     * shranjena vadnina po popustu > 0 ALI članarina v tem mesecu.
-     * (Brez privzetih zneskov — sicer bi Sara/Juš/Gregor z 0 € v septembru
-     * ostali «na seznamu» in ne bi šli na dno oktobra.)
+     * ID-ji oseb, ki so bile dejansko na PDF seznamu za mesec — isti zneski kot v PDF
+     * (shranjena vadnina ali privzeti znesek, če je ni; shranjenih 0 € ni na seznamu)
+     * ALI članarina v tem mesecu.
      */
     async function getAccountingExportSwimmerIdSet(month, year) {
+        const season = getAccountingReportSeason(month, year);
+        if (season && isMonthInSeason(month, year, season)) {
+            try {
+                const rows = await fetchAccountingReportFeeRows(month, year);
+                const ids = new Set(filterAccountingRowsForExport(rows, month, year).map(r => r.swimmer.id));
+                if (ids.size) return ids;
+            } catch (e) {
+                console.warn('Seznam prejšnjega meseca (poročilo):', e);
+            }
+        }
+        return getStoredFeeSwimmerIdSet(month, year);
+    }
+
+    /** Mesec zunaj sezone (npr. avgust pred septembrom): samo shranjene vadnine > 0 ali članarina */
+    async function getStoredFeeSwimmerIdSet(month, year) {
         const ids = new Set();
         const season = getAccountingReportSeason(month, year);
         const seasonId = season?.id || getAdminSeasonFilterId();
@@ -11483,6 +11497,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             return rows || [];
         }
         if (!previousIds.size) return rows || [];
+        // Kdor ima mesto v shranjenem vrstnem redu sezone (npr. vmes en mesec ni plačal), ostane na svojem mestu;
+        // na dno gredo le tisti, ki jih ni bilo prejšnji mesec in še nimajo mesta.
+        const season = getAccountingReportSeason(month, year);
+        (accountingReportOrderBySeason[season?.id] || []).forEach(r => previousIds.add(r.swimmer_id));
 
         const byPlan = { monthly: [], two_installments: [], lump_sum: [] };
         (rows || []).forEach(r => {
@@ -11753,6 +11771,48 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
+    /**
+     * Ob prenosu PDF shrani vrstni red seznama kot vrstni red sezone — naslednji mesec ostane enak,
+     * novi na dno. Ne ob filtru načina plačila (sicer bi se izgubil vrstni red ostalih skupin).
+     */
+    async function persistAccountingReportOrderFromExport(rowsInOrder, month, year) {
+        if (accountingPlanFilter) return;
+        const season = getAccountingReportSeason(month, year);
+        if (!season || !rowsInOrder?.length) return;
+        const newIds = rowsInOrder
+            .filter(row => isSwimmerInSeasonBillingList(row.swimmer))
+            .map(row => row.swimmer.id);
+        if (!newIds.length) return;
+        // Kdor ta mesec ni na seznamu, obdrži svoje mesto (za vrnitev naslednji mesec)
+        const oldIds = (accountingReportOrderBySeason[season.id] || [])
+            .slice()
+            .sort((a, b) => a.sort_order - b.sort_order)
+            .map(r => r.swimmer_id);
+        const ids = [...newIds];
+        const inList = new Set(ids);
+        let prevId = null;
+        oldIds.forEach(id => {
+            if (inList.has(id)) { prevId = id; return; }
+            const at = prevId ? ids.indexOf(prevId) + 1 : 0;
+            ids.splice(at, 0, id);
+            inList.add(id);
+            prevId = id;
+        });
+        const rows = ids.map((swimmer_id, i) => ({ season_id: season.id, swimmer_id, sort_order: i + 1 }));
+        try {
+            const { error: delErr } = await supabase
+                .from('accounting_report_swimmer_order')
+                .delete()
+                .eq('season_id', season.id);
+            if (delErr) throw delErr;
+            const { error } = await supabase.from('accounting_report_swimmer_order').insert(rows);
+            if (error) throw error;
+            accountingReportOrderBySeason[season.id] = rows.map(r => ({ swimmer_id: r.swimmer_id, sort_order: r.sort_order }));
+        } catch (e) {
+            console.warn('Vrstni red ob prenosu PDF ni shranjen:', e.message || e);
+        }
+    }
+
     async function saveAccountingReportOrder() {
         const month = currentAccountingReportMonth;
         const year = currentAccountingReportYear;
@@ -11956,6 +12016,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
             };
             pdfMake.createPdf(docDefinition).download(`Razpored_PKL_vadnine_${fileSlug}.pdf`);
+            // Vrstni red tega PDF postane vrstni red sezone (naslednji mesec enako, novi na dno)
+            await persistAccountingReportOrderFromExport([...rows, ...allRows.filter(r => !rows.includes(r))], month, year);
             showMessage(skipped > 0
                 ? `PDF je prenesen (${returningInPdf} ponavljajočih; izpuščenih ${skipped} z vadnino 0 €).`
                 : `PDF je prenesen (${returningInPdf} ponavljajočih plavalcev).`, 'success');
