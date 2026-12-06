@@ -1088,7 +1088,19 @@
     window.addEventListener('pointercancel', end);
   }
 
+  // Trening, ki se ravno shranjuje: drugi klik (dvojni klik, Shrani in takoj Potrdi) bi vrstice zapisal dvakrat.
+  const savingKeys = new Set();
+  function setSavingButtons(key, on) {
+    const el = document.querySelector(`.tr-card[data-key="${CSS.escape(key)}"]`);
+    if (el) el.querySelectorAll('[data-act=draft],[data-act=confirm]').forEach(b => { b.disabled = on; });
+  }
   async function saveCard(key, status) {
+    if (savingKeys.has(key)) return;
+    savingKeys.add(key);
+    setSavingButtons(key, true);
+    try { await saveCardNow(key, status); } finally { savingKeys.delete(key); setSavingButtons(key, false); }
+  }
+  async function saveCardNow(key, status) {
     const card = S.cards.get(key);
     if (!card) return;
     const items = card.items.filter(i => i.text.trim());
@@ -1135,13 +1147,14 @@
         });
       }
       // Najprej nove vrstice, šele nato brisanje starih: napaka ne sme pustiti praznega treninga.
-      const oldIds = card.dbId ? ((S.dbTrainings.find(t => t.id === id) || {}).training_items || []).map(i => i.id) : [];
-      const { error: e3 } = await sb.from('training_items').insert(rows);
+      // Brišejo se vse druge vrstice tega treninga (ne le tiste, ki jih je stran poznala), da ne ostanejo dvojniki.
+      const { data: added, error: e3 } = await sb.from('training_items').insert(rows).select('id');
       if (e3) throw e3;
-      if (oldIds.length) {
-        const { error: e2 } = await sb.from('training_items').delete().in('id', oldIds);
+      const keep = (added || []).map(r => r.id);
+      if (keep.length === rows.length) {
+        const { error: e2 } = await sb.from('training_items').delete().eq('training_id', id).not('id', 'in', `(${keep.join(',')})`);
         if (e2) throw e2;
-      }
+      } else throw new Error('Nove vrstice niso bile potrjene; stare ostanejo. Osveži stran in preveri trening.');
       await loadAll();
       const saved = S.dbTrainings.find(t => t.id === id);
       if (saved) S.cards.set(key, cardFromDb(saved, card.slot));
