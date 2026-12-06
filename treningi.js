@@ -1285,6 +1285,20 @@
   }
 
   // ---------- Predlogi serij s spleta (tedensko opravilo) ----------
+  /** Vir predloga serije: stran, kaj predlaga izvirnik, kako je prilagojeno, in video, če obstaja (kot pri predlogih vaj). */
+  const siteOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
+  function sourceBox(x) {
+    if (!x.source_url && !x.video_url && !x.source_summary) return '';
+    const video = x.video_url || (embedUrl(x.source_url || '') ? x.source_url : null);
+    return `<div class="tr-src">
+      <div class="tr-src-head"><span class="tr-src-site">${esc(siteOf(x.source_url || video || ''))}</span>
+        ${x.source_url ? `<a href="${esc(safeUrl(x.source_url))}" target="_blank" rel="noopener noreferrer">${esc(x.source_title || 'Odpri vir')}</a>` : ''}</div>
+      ${x.source_summary ? `<div class="tr-sub"><strong>Kaj predlaga vir:</strong> ${esc(x.source_summary)}</div>` : ''}
+      ${x.adaptation ? `<div class="tr-sub"><strong>Kako je prilagojeno:</strong> ${esc(x.adaptation)}</div>` : ''}
+      ${video ? `<div data-video>${embedUrl(video) ? `<button class="btn" data-play="${esc(video)}">▶ Pokaži video</button> ` : ''}<a href="${esc(safeUrl(video))}" target="_blank" rel="noopener noreferrer">Odpri video</a></div>` : ''}
+    </div>`;
+  }
+
   function renderSetSuggestions() {
     const list = S.setSuggestions || [];
     const cnt = $('setSuggCount');
@@ -1302,12 +1316,22 @@
           <pre>${esc(x.text)}</pre>
           ${parsed.unknown.length ? `<div class="tr-sub">Ni v šifrantu: ${parsed.unknown.map(esc).join(', ')}</div>` : ''}
           ${x.why ? `<div class="tr-sub">${esc(x.why)}</div>` : ''}
-          ${x.source_url ? `<div class="tr-sub">Navdih: <a href="${esc(safeUrl(x.source_url))}" target="_blank" rel="noopener noreferrer">${esc(x.source_title || 'vir')}</a></div>` : ''}
+          ${sourceBox(x)}
           <div class="tr-btns"><button class="btn ok" data-sadd>Dodaj v knjižnico</button> <button class="btn" data-sform>V obrazec</button> <button class="btn warn" data-sno>Zavrni</button></div>
         </div>`;
       }).join('')).join('')}</div></div>`;
     view.querySelectorAll('[data-sid]').forEach(el => {
       const x = list.find(r => r.id === el.dataset.sid);
+      const play = el.querySelector('[data-play]');
+      if (play) play.addEventListener('click', () => {
+        const f = document.createElement('iframe');
+        f.src = embedUrl(play.dataset.play);
+        f.allow = 'fullscreen; picture-in-picture';
+        f.allowFullscreen = true;
+        f.referrerPolicy = 'strict-origin-when-cross-origin';
+        el.querySelector('[data-video]').appendChild(f);
+        play.remove();
+      });
       el.querySelector('[data-sadd]').addEventListener('click', async () => {
         try {
           const setId = await ensureSet({ phase: x.phase, text: C.tidyText(x.text), main_type: x.main_type || null, approved: true, newNote: x.source_url ? 'navdih: ' + x.source_url : null }, x.levels.slice().sort());
