@@ -157,7 +157,7 @@
     const dict = new Map();
     const phraseWords = [];
     const add = (c, source) => {
-      const entry = { code: c.code, meaning: c.meaning, category: c.category, source };
+      const entry = { code: c.code, meaning: c.meaning, category: c.category, source, explanation: c.explanation || null, video_url: c.video_url || null };
       [c.code].concat(c.aliases || []).forEach(k => {
         const key = String(k).toUpperCase();
         if (!dict.has(key)) dict.set(key, entry);
@@ -243,6 +243,54 @@
         else out.codes.push(...found);
       }
     }
+  }
+
+  /**
+   * Razlaga zapisa po šifrantu: [{ term, meaning, explanation, video_url }] v vrstnem redu pojavitve.
+   * Najprej večbesedne kratice (npr. K VISOK KOMOLEC), nato posamezne in sestavljene (KRRU = K + RRU).
+   */
+  function explainText(text, dict) {
+    const out = [], seen = new Set();
+    const push = (term, meaning, e) => {
+      const k = term.toUpperCase();
+      if (seen.has(k) || !meaning) return;
+      seen.add(k);
+      out.push({ term, meaning, explanation: (e && e.explanation) || null, video_url: (e && e.video_url) || null });
+    };
+    const d = dict || new Map();
+    String(text || '').split('\n').forEach(line => {
+      if (/[↑↓]/.test(line)) push('↑ ↓', 'tja / nazaj: prva dolžina je to, kar sledi ↑, druga to, kar sledi ↓');
+      const toks = cleanQuotes(line).replace(/[()]/g, ' ').split(/\s+/).filter(Boolean)
+        .map(t => t.replace(/^[↑↓]+/, '').replace(/[,;:]+$/, '')).filter(Boolean);
+      for (let i = 0; i < toks.length; i++) {
+        let len = 0;
+        for (let n = Math.min(4, toks.length - i); n >= 2; n--) {
+          const key = toks.slice(i, i + n).join(' ').toUpperCase();
+          if (d.has(key)) { const e = d.get(key); push(key, e.meaning, e); len = n; break; }
+        }
+        if (len) { i += len - 1; continue; }
+        let t = toks[i];
+        if (t[0] === '@' && parseTime(t.slice(1)) != null) { push('@', 'štart na (npr. @1\' = vsako minuto)', null); continue; }
+        if (/^p\d/i.test(t) && parseTime(t.slice(1)) != null) { push('p', 'pavza (npr. p10" = 10 sekund počitka)', null); continue; }
+        if (/^\d+[x×]$/i.test(t) || /^[+\-–/=]+$/.test(t)) continue;
+        const mx = t.match(/^\d+[x×](.+)$/i);
+        if (mx) t = mx[1];
+        if (t.endsWith('!')) { push('!', 'maksimalno hitro', null); t = t.replace(/!+$/, ''); }
+        if (!t || /^\d/.test(t)) continue;
+        for (const p of (t.includes('/') ? t.split('/') : [t])) {
+          const key = p.toUpperCase();
+          if (!key || FILLER.has(key) || /^\d/.test(key)) continue;
+          if (d.has(key)) { const e = d.get(key); push(key, e.meaning, e); continue; }
+          const parts = lookup(p, d);
+          if (parts && parts.length > 1) {
+            // V pripet tehniki pomeni vaje (KV, HV), samostojen V je valček.
+            const m = parts.map((c, j) => (j > 0 && c === 'V' ? 'vaje' : (d.get(c) || {}).meaning || c));
+            push(key, parts.join(' + ') + ' = ' + m.join(', '), null);
+          }
+        }
+      }
+    });
+    return out;
   }
 
   function emptyLine(text) {
@@ -621,6 +669,19 @@
     return d !== null && d < ((settings && settings.exclusive_gap_days) || DEFAULT_SETTINGS.exclusive_gap_days);
   }
 
+  // Zapisi, ki se vrtijo v krogu: VB1T (vsakič brez ene tehnike) ima 4 kombinacije, zato 4x, 8x, 12x …
+  const CYCLE_RULES = [{ re: /\bVB1T\b/, n: 4, label: 'VB1T' }];
+  /** Opis kršitve (npr. »VB1T: 4x ali 8x«) ali null. */
+  function badCycle(text) {
+    for (const line of String(text || '').split('\n')) {
+      const m = line.trim().match(/^(\d+)\s*[xX]\s*\d+(?![\d'"])\s*(.*)$/);
+      if (!m) continue;
+      const r = CYCLE_RULES.find(c => c.re.test(m[2].toUpperCase()));
+      if (r && +m[1] % r.n !== 0) return `${r.label}: število ponovitev mora biti deljivo s ${r.n} (${r.n}x, ${2 * r.n}x)`;
+    }
+    return null;
+  }
+
   // Vaje, kjer se plava enkrat na eni in enkrat na drugi strani: število dolžin mora biti sodo.
   const ONE_SIDED = /\bBOK\b|\bSUPERMAN\b|\bRV\b|\bROKA VEN\b/;
   function unevenSides(text) {
@@ -951,7 +1012,7 @@
       if (opts.date && isWeeklyOnce(text, settings) && weeklyOnceUsed(history, level, opts.date)) continue;
       if (isApnea(text) && opts.others && apneaRepeat(opts.others.concat(text), history, level)) continue;
       if (phase === 'glavna' && opts.only50 && !onlyFifties(text)) continue;
-      if (unevenSides(text)) continue;
+      if (unevenSides(text) || badCycle(text)) continue;
       if (opts.date && exclusiveTooSoon(text, history, level, opts.date, settings)) continue;
       if (phase === 'glavna' && isSprintTexts([text], settings) !== !!opts.sprint) continue;
       const meters = parseText(text, dict).meters;
@@ -1201,7 +1262,7 @@
 
     const noApnea = !!apneaPairUsed(history, lk, date, settings);
     const noSalto = !!weeklyOnceUsed(history, lk, date);
-    const lib = (opts.library || []).filter(s => s.active !== false && (s.levels || []).includes(lk) && !overMaxDistance(s.text, settings) && !invalidDrill(s.text, settings) &&
+    const lib = (opts.library || []).filter(s => s.active !== false && (s.levels || []).includes(lk) && !overMaxDistance(s.text, settings) && !invalidDrill(s.text, settings) && !badCycle(s.text) &&
       !(noApnea && isApnea(s.text)) && !(noSalto && isWeeklyOnce(s.text, settings)));
     const byPhase = p => lib.filter(s => s.phase === p);
 
@@ -1444,6 +1505,6 @@
     buildDict, parseLine, parseText, toStructure, normalizeText, fingerprint, stripTargets, addTargets, bVariant,
     estimateMinutes, parseTime, formatTime, libraryFromTrainings, generateTraining, arrangeOrder,
     weekSlots, historyFromTraining, historyLevel, lastUseDays, lastDrillDays, drillKey, setFormat, drillDistance, sameDistancePairs,
-    availableDrills, drillWeight, suggestNewSet, onlyFifties, jointStatus, jointLevel, apneaKinds, isApnea, apneaRepeat, apneaPairUsed, weeklyOnceUsed, weekRuleIssues, invalidDrill, needsFins, withFins, needsFins, withFins, lineRole, likeStructure, likeMain, exampleSets, EXAMPLE_MAINS, drillStrokes, splitStrokes, orderDrills, exclusiveConflict, exclusiveTooSoon, lastExclusiveDays, tidyText, unevenSides, strokeUse, legsWithoutDrills, maxMeters, longestMaxLine, overMaxDistance, isSprintTexts, isSprintMain, addDays, daysBetween, weekday, mulberry32
+    availableDrills, drillWeight, suggestNewSet, onlyFifties, jointStatus, jointLevel, apneaKinds, isApnea, apneaRepeat, apneaPairUsed, weeklyOnceUsed, weekRuleIssues, invalidDrill, needsFins, withFins, needsFins, withFins, lineRole, likeStructure, likeMain, exampleSets, EXAMPLE_MAINS, drillStrokes, splitStrokes, orderDrills, exclusiveConflict, exclusiveTooSoon, lastExclusiveDays, tidyText, unevenSides, badCycle, explainText, strokeUse, legsWithoutDrills, maxMeters, longestMaxLine, overMaxDistance, isSprintTexts, isSprintMain, addDays, daysBetween, weekday, mulberry32
   };
 });

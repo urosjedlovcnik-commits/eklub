@@ -71,6 +71,20 @@
   .tr-seg button{border:0;background:#fff;padding:6px 10px;cursor:pointer;font-size:13px}
   .tr-seg button.active{background:#1f2937;color:#fff}
   .tr-add{display:flex;gap:6px;margin-top:8px}
+  .tr-ins{position:relative;margin:-4px 0;z-index:1}
+  .tr-ins-btn{display:block;margin:0 auto;width:30px;height:22px;line-height:18px;padding:0;border:1px dashed #94a3b8;border-radius:999px;background:#fff;color:#475569;font-size:16px;font-weight:700;cursor:pointer;opacity:.7}
+  .tr-ins-btn:hover,.tr-ins-btn:focus{opacity:1;border-color:var(--pri);color:var(--pri)}
+  @media (hover:none){.tr-ins-btn{opacity:1}}
+  .tr-ins-box{margin:10px 0 12px;padding:8px;border:1px solid var(--pri);border-radius:10px;background:#f8fafc}
+  .tr-ins-box .tr-add{margin-top:0}
+  .tr-ins-box .tr-pick{border:0;padding:0;margin-top:6px;background:none}
+  .tr-explain-btn{font-size:11px;padding:1px 8px;border-radius:999px;border:1px solid var(--border);background:#fff;color:var(--pri);cursor:pointer}
+  .tr-explain{margin-top:6px;padding:8px 10px;border-radius:10px;background:#eff6ff;font-size:13px}
+  .tr-explain[hidden]{display:none}
+  .tr-explain dl{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:0}
+  .tr-explain dt{font-family:ui-monospace,Consolas,monospace;font-weight:700}
+  .tr-explain dd{margin:0}
+  .tr-explain p{margin:4px 0 0}
   .tr-add select{width:auto;margin:0}
   .tr-pick{margin-top:8px;padding:8px;border:1px solid var(--border);border-radius:10px;background:#f8fafc}
   .tr-pick[hidden]{display:none}
@@ -99,7 +113,7 @@
     body.printing .auth-bar, body.printing .tr-tabs, body.printing .tr-toolbar, body.printing .tr-note,
     body.printing .tr-banner, body.printing h1, body.printing .tr-panel:not(#panel-sestavi):not(#panel-shranjeni){display:none!important}
     body.printing .tr-card:not(.print-target), body.printing .tr-day:not(:has(.print-target)){display:none!important}
-    body.printing .tr-actions button, body.printing .tr-foot .tr-btns, body.printing .tr-add, body.printing .tr-pick, body.printing .tr-seg, body.printing .tr-chips{display:none!important}
+    body.printing .tr-actions button, body.printing .tr-foot .tr-btns, body.printing .tr-add, body.printing .tr-pick, body.printing .tr-seg, body.printing .tr-chips, body.printing .tr-ins, body.printing .tr-explain{display:none!important}
     body.printing .tr-card{border:0;padding:0}
     body.printing textarea{border:0;resize:none;font-size:16pt;padding:0;overflow:hidden}
   }

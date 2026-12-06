@@ -442,11 +442,21 @@
       </div>
       <div data-ocena hidden></div>`;
     const itemsEl = el.querySelector('.tr-items');
-    card.items.forEach((it, idx) => itemsEl.appendChild(renderItem(card, it, idx, key)));
+    card.items.forEach((it, idx) => {
+      itemsEl.appendChild(renderItem(card, it, idx, key));
+      // »+« med vrsticami: vstavi novo vrstico točno na to mesto (npr. vmesno razplavanje med glavno in zaključkom).
+      if (idx < card.items.length - 1) {
+        const ins = document.createElement('div');
+        ins.className = 'tr-ins';
+        ins.innerHTML = '<button class="tr-ins-btn" title="Vstavi vrstico sem" aria-label="Vstavi vrstico sem">+</button>';
+        ins.querySelector('button').addEventListener('click', () => openInsert(ins, card, key, idx + 1));
+        itemsEl.appendChild(ins);
+      }
+    });
     updateRunning(el, card);
 
-    el.querySelector('[data-act=add]').addEventListener('click', () => openAddPicker(el, card, key));
-    el.querySelector('.tr-add select').addEventListener('change', () => { if (!el.querySelector('.tr-pick').hidden) openAddPicker(el, card, key); });
+    el.querySelector('[data-act=add]').addEventListener('click', () => openAddPicker(el.querySelector(':scope > .tr-pick'), el.querySelector(':scope > .tr-add select').value, card, key, null));
+    el.querySelector(':scope > .tr-add select').addEventListener('change', () => { if (!el.querySelector(':scope > .tr-pick').hidden) openAddPicker(el.querySelector(':scope > .tr-pick'), el.querySelector(':scope > .tr-add select').value, card, key, null); });
     el.querySelectorAll('[data-order]').forEach(b => b.addEventListener('click', () => {
       card.order_variant = b.dataset.order;
       card.items = C.arrangeOrder(card.items, card.order_variant);
@@ -510,6 +520,7 @@
       }
     }
     if (C.invalidDrill(it.text, S.settings)) info = (info ? info + ' · ' : '') + `⚠ ${C.invalidDrill(it.text, S.settings)} ni vaja`;
+    if (C.badCycle(it.text)) info = (info ? info + ' · ' : '') + '⚠ ' + C.badCycle(it.text);
     if (C.overMaxDistance(it.text, S.settings)) info = (info ? info + ' · ' : '') + `⚠ max razdalja je daljša od ${S.settings.max_distance} m`;
     wrap.innerHTML = `
       <div class="tr-item-head">
@@ -519,6 +530,7 @@
           <span><span class="tr-m">${parsed.meters} m</span><span class="tr-km" title="Skupaj do konca te serije (km)"></span></span>
           ${C.LIBRARY_PHASES.includes(it.phase) ? '<button class="tr-ico" data-a="swap" title="Zamenjaj iz knjižnice">↻</button>' : ''}
           ${RAZP_PHASES[it.phase] ? '' : '<button class="tr-ico" data-a="new" title="Predlagaj povsem novo serijo">★</button>'}
+          ${PHASE_SWITCH[it.phase] ? `<button class="tr-ico" data-a="phase" title="Spremeni v ${esc(C.PHASE_LABELS[PHASE_SWITCH[it.phase]].toLowerCase())}" aria-label="Spremeni v ${esc(C.PHASE_LABELS[PHASE_SWITCH[it.phase]].toLowerCase())}">⇄</button>` : ''}
           <button class="tr-ico" data-a="up" title="Gor">↑</button>
           <button class="tr-ico" data-a="del" title="Odstrani">✕</button>
         </span>
@@ -528,15 +540,26 @@
         <button class="tr-ico" data-a="approve">Serija je v redu</button></div>` : ''}
       <textarea rows="1" spellcheck="false">${esc(it.text)}</textarea>
       ${withB(card, it) ? `<div class="tr-b"><label>Nivo B</label><textarea rows="1" spellcheck="false" data-b="1">${esc(it.variantB != null ? it.variantB : it.text)}</textarea>${it.variantBNote ? `<div class="tr-sub">${esc(it.variantBNote)}</div>` : ''}</div>` : ''}
-      <div class="tr-chips">${parsed.unknown.map(u => `<span class="tr-chip" title="Ni v šifrantu">${esc(u)}</span>`).join('')}${parsed.lines.some(l => l.noLength) ? '<span class="tr-chip">ni dolžine</span>' : ''}</div>`;
+      <div class="tr-chips">${chipsHtml(it, parsed)}</div>
+      <div class="tr-explain"${it.explainOpen ? '' : ' hidden'}>${it.explainOpen ? explainHtml(it.text) : ''}</div>`;
     const ta = wrap.querySelector('textarea:not([data-b])');
     setTimeout(() => wrap.querySelectorAll('textarea').forEach(autoSize));
     ta.addEventListener('input', () => {
       it.text = ta.value; card.dirty = true; autoSize(ta);
       const p = C.parseText(it.text, S.dict);
       wrap.querySelector('.tr-m').textContent = p.meters + ' m';
-      wrap.querySelector('.tr-chips').innerHTML = p.unknown.map(u => `<span class="tr-chip">${esc(u)}</span>`).join('');
+      wrap.querySelector('.tr-chips').innerHTML = chipsHtml(it, p);
+      if (it.explainOpen) wrap.querySelector('.tr-explain').innerHTML = explainHtml(it.text);
       updateTotals(key);
+    });
+    // Kaj pomeni? (razlaga kratic po šifrantu); delegirano, ker se vrstica čipov ob tipkanju osveži.
+    wrap.querySelector('.tr-chips').addEventListener('click', (e) => {
+      if (!e.target.closest('[data-a=explain]')) return;
+      it.explainOpen = !it.explainOpen;
+      const box = wrap.querySelector('.tr-explain');
+      box.hidden = !it.explainOpen;
+      box.innerHTML = it.explainOpen ? explainHtml(it.text) : '';
+      wrap.querySelector('.tr-chips').innerHTML = chipsHtml(it, C.parseText(it.text, S.dict));
     });
     ta.addEventListener('change', () => {
       it.text = C.tidyText(it.text);
@@ -553,6 +576,8 @@
     if (fresh) fresh.addEventListener('click', () => newItem(card, idx, key));
     const swap = wrap.querySelector('[data-a=swap]');
     if (swap) swap.addEventListener('click', () => swapItem(card, idx, key));
+    const sw = wrap.querySelector('[data-a=phase]');
+    if (sw) sw.addEventListener('click', () => switchPhase(card, it, key));
     wrap.querySelector('[data-a=drag]').addEventListener('pointerdown', (e) => startDrag(e, card, key, wrap));
     wrap.querySelector('[data-a=up]').addEventListener('click', () => {
       if (idx === 0) return;
@@ -561,6 +586,42 @@
     });
     wrap.querySelector('[data-a=del]').addEventListener('click', () => { card.items.splice(idx, 1); card.dirty = true; rerenderCard(key); });
     return wrap;
+  }
+
+  function chipsHtml(it, parsed) {
+    const has = it.text.trim() && !RAZP_PHASES[it.phase];
+    return (has ? `<button class="tr-explain-btn" data-a="explain" aria-expanded="${it.explainOpen ? 'true' : 'false'}">${it.explainOpen ? 'Skrij razlago' : 'Kaj pomeni?'}</button>` : '') +
+      parsed.unknown.map(u => `<span class="tr-chip" title="Ni v šifrantu">${esc(u)}</span>`).join('') +
+      (parsed.lines.some(l => l.noLength) ? '<span class="tr-chip">ni dolžine</span>' : '');
+  }
+  function explainHtml(text) {
+    const rows = C.explainText(text, S.dict);
+    const unknown = C.parseText(text, S.dict).unknown;
+    return (rows.length ? `<dl>${rows.map(r => `<dt>${esc(r.term)}</dt><dd>${esc(r.meaning)}${r.explanation ? `<span class="tr-sub"> · ${esc(r.explanation)}</span>` : ''}${r.video_url && /^https:\/\//.test(r.video_url) ? ` <a href="${esc(r.video_url)}" target="_blank" rel="noopener noreferrer">video</a>` : ''}</dd>`).join('')}</dl>` : '<p class="tr-sub">V zapisu ni kratic iz šifranta.</p>') +
+      (unknown.length ? `<p class="tr-sub">Ni v šifrantu: ${unknown.map(esc).join(', ')}</p>` : '');
+  }
+
+  /** Vstavi vrstico na njeno mesto po vrstnem redu treninga, ne da bi premikal ostale (npr. vmesno razplavanje po glavni). */
+  function placeItem(card, it) {
+    const arranged = C.arrangeOrder(card.items.concat(it), card.order_variant);
+    const next = arranged.slice(arranged.indexOf(it) + 1)[0];
+    const at = next ? card.items.indexOf(next) : card.items.length;
+    card.items.splice(at, 0, it);
+  }
+
+  // Vaje in zaključek se lahko zamenjata (ista serija je lahko eno ali drugo).
+  const PHASE_SWITCH = { vaje: 'zakljucek', zakljucek: 'vaje' };
+  function switchPhase(card, it, key) {
+    const to = PHASE_SWITCH[it.phase];
+    if (!to) return;
+    it.phase = to;
+    // Povezava s knjižnico velja za prejšnjo fazo; ob shranjevanju se serija poveže (ali doda) v novi fazi.
+    it.set_id = null;
+    card.items.splice(card.items.indexOf(it), 1);
+    placeItem(card, it);
+    card.dirty = true;
+    rerenderCard(key);
+    banner(`Serija ${it.text.trim().split('\n')[0]} je zdaj ${to === 'vaje' ? 'med vajami' : 'zaključek'}.`);
   }
 
   function updateTotals(key) {
@@ -591,7 +652,7 @@
     const others = card.items.filter((x, j) => j !== idx).map(i => i.text);
     const noApnea = !!C.apneaPairUsed(hist, lk, card.slot.date, S.settings);
     const saltoUsed = C.weeklyOnceUsed(hist, lk, card.slot.date);
-    let pool = S.library.filter(s => s.phase === phase && (s.levels || []).includes(lk) && !used.has(s.fingerprint) && !C.exclusiveConflict(s.text, others, S.settings) && !C.overMaxDistance(s.text, S.settings) && !C.invalidDrill(s.text, S.settings) &&
+    let pool = S.library.filter(s => s.phase === phase && (s.levels || []).includes(lk) && !used.has(s.fingerprint) && !C.exclusiveConflict(s.text, others, S.settings) && !C.overMaxDistance(s.text, S.settings) && !C.invalidDrill(s.text, S.settings) && !C.badCycle(s.text) &&
       !(noApnea && C.isApnea(s.text)) && !(saltoUsed && /\b(SALTO|PREVAL)\b/.test(s.fingerprint)) && !(C.isApnea(s.text) && C.apneaRepeat(others.concat(s.text), hist, lk)));
     if (phase === 'glavna') {
       if (card.joint) pool = pool.filter(s => C.onlyFifties(s.text) && s.meters <= 1050);
@@ -869,12 +930,26 @@
   }
 
   // ---------- Dodajanje vrstice: izbira serije ----------
-  function openAddPicker(el, card, key) {
-    const box = el.querySelector('.tr-pick');
-    const phase = el.querySelector('.tr-add select').value;
+  /** Vstavljanje med vrstici: izbira vrste vrstice, nato isti izbirnik kot spodaj. */
+  function openInsert(ins, card, key, at) {
+    const open = ins.querySelector('.tr-ins-box');
+    if (open) { open.remove(); return; }
+    const prev = card.items[at - 1], next = card.items[at];
+    // Privzeto vmesno razplavanje; za razplavanjem na začetku ogrevalna.
+    const guess = prev && prev.phase === 'razplavanje' ? 'ogrevalna' : next && next.phase === 'zakljucno_razplavanje' ? 'zakljucek' : 'vmesno_razplavanje';
+    const box = document.createElement('div');
+    box.className = 'tr-ins-box';
+    box.innerHTML = `<div class="tr-add"><select aria-label="Vrsta vrstice">${C.PHASES.map(p => `<option value="${p}"${p === guess ? ' selected' : ''}>${esc(C.PHASE_LABELS[p])}</option>`).join('')}</select></div><div class="tr-pick"></div>`;
+    ins.appendChild(box);
+    const sel = box.querySelector('select'), pick = box.querySelector('.tr-pick');
+    const fill = () => openAddPicker(pick, sel.value, card, key, at, () => box.remove());
+    sel.addEventListener('change', fill);
+    fill();
+  }
+
+  function openAddPicker(box, phase, card, key, at, onClose) {
     const add = (it) => {
-      card.items.push(it);
-      card.items = C.arrangeOrder(card.items, card.order_variant);
+      if (at != null) card.items.splice(at, 0, it); else placeItem(card, it);
       card.dirty = true; rerenderCard(key);
     };
     const empty = () => add({ phase, text: '', source: 'rocno' });
@@ -913,7 +988,7 @@
       });
     }
     box.querySelector('[data-empty]').addEventListener('click', empty);
-    box.querySelector('[data-close]').addEventListener('click', () => { box.hidden = true; box.innerHTML = ''; });
+    box.querySelector('[data-close]').addEventListener('click', () => { if (onClose) { onClose(); return; } box.hidden = true; box.innerHTML = ''; });
   }
 
   // ---------- Premikanje vrstic z vlečenjem (miška in prst) ----------
@@ -1082,7 +1157,7 @@
     const prev = () => {
       const p = C.parseText($('newSetText').value, S.dict);
       $('newSetPreview').innerHTML = $('newSetText').value.trim()
-        ? `${p.meters} m${p.unknown.length ? ' · ni v šifrantu: ' + p.unknown.map(esc).join(', ') : ''}${p.lines.some(l => l.noLength) ? ' · vrstica brez dolžine' : ''}`
+        ? `${p.meters} m${p.unknown.length ? ' · ni v šifrantu: ' + p.unknown.map(esc).join(', ') : ''}${p.lines.some(l => l.noLength) ? ' · vrstica brez dolžine' : ''}${C.badCycle($('newSetText').value) ? ' · ⚠ ' + C.badCycle($('newSetText').value) : ''}`
         : '';
     };
     S.libPrev = prev;
