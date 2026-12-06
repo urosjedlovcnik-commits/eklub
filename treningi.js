@@ -448,7 +448,7 @@
       if (idx < card.items.length - 1) {
         const ins = document.createElement('div');
         ins.className = 'tr-ins';
-        ins.innerHTML = '<button class="tr-ins-btn" title="Vstavi vrstico sem" aria-label="Vstavi vrstico sem">+</button>';
+        ins.innerHTML = '<button class="tr-ins-btn" title="Vstavi vrstico sem" aria-label="Vstavi vrstico sem" aria-expanded="false"><span class="tr-ins-plus" aria-hidden="true">+</span><span class="tr-ins-label">Vstavi vrstico</span></button>';
         ins.querySelector('button').addEventListener('click', () => openInsert(ins, card, key, idx + 1));
         itemsEl.appendChild(ins);
       }
@@ -932,18 +932,41 @@
   // ---------- Dodajanje vrstice: izbira serije ----------
   /** Vstavljanje med vrstici: izbira vrste vrstice, nato isti izbirnik kot spodaj. */
   function openInsert(ins, card, key, at) {
-    const open = ins.querySelector('.tr-ins-box');
-    if (open) { open.remove(); return; }
+    const btn = ins.querySelector('.tr-ins-btn');
+    const close = () => {
+      const b = ins.querySelector('.tr-ins-box');
+      if (b) b.remove();
+      ins.classList.remove('open');
+      btn.setAttribute('aria-expanded', 'false');
+      btn.querySelector('.tr-ins-label').textContent = 'Vstavi vrstico';
+      btn.querySelector('.tr-ins-plus').textContent = '+';
+    };
+    if (ins.querySelector('.tr-ins-box')) { close(); return; }
+    // Hkrati je odprto le eno vstavljanje.
+    document.querySelectorAll('.tr-ins.open').forEach(o => { if (o !== ins) o.querySelector('.tr-ins-btn').click(); });
     const prev = card.items[at - 1], next = card.items[at];
-    // Privzeto vmesno razplavanje; za razplavanjem na začetku ogrevalna.
-    const guess = prev && prev.phase === 'razplavanje' ? 'ogrevalna' : next && next.phase === 'zakljucno_razplavanje' ? 'zakljucek' : 'vmesno_razplavanje';
+    // Privzeto vmesno razplavanje; za razplavanjem na začetku ogrevalna, pred zaključnim razplavanjem zaključek.
+    let phase = prev && prev.phase === 'razplavanje' ? 'ogrevalna' : next && next.phase === 'zakljucno_razplavanje' ? 'zakljucek' : 'vmesno_razplavanje';
+    const lbl = (it) => (it ? C.PHASE_LABELS[it.phase].toLowerCase() : '');
     const box = document.createElement('div');
     box.className = 'tr-ins-box';
-    box.innerHTML = `<div class="tr-add"><select aria-label="Vrsta vrstice">${C.PHASES.map(p => `<option value="${p}"${p === guess ? ' selected' : ''}>${esc(C.PHASE_LABELS[p])}</option>`).join('')}</select></div><div class="tr-pick"></div>`;
+    box.innerHTML = `<div class="tr-ins-head"><span><strong>Vstavi vrstico</strong> <span class="tr-sub">med ${esc(lbl(prev))} in ${esc(lbl(next))}</span></span>
+        <button class="tr-ico" data-x aria-label="Zapri">✕</button></div>
+      <div class="tr-ins-types" role="group" aria-label="Vrsta vrstice">${C.PHASES.map(p => `<button class="tr-ins-type${p === phase ? ' on' : ''}" data-p="${p}" aria-pressed="${p === phase}">${esc(C.PHASE_LABELS[p])}</button>`).join('')}</div>
+      <div class="tr-pick"></div>`;
     ins.appendChild(box);
-    const sel = box.querySelector('select'), pick = box.querySelector('.tr-pick');
-    const fill = () => openAddPicker(pick, sel.value, card, key, at, () => box.remove());
-    sel.addEventListener('change', fill);
+    ins.classList.add('open');
+    btn.setAttribute('aria-expanded', 'true');
+    btn.querySelector('.tr-ins-label').textContent = 'Zapri';
+    btn.querySelector('.tr-ins-plus').textContent = '×';
+    const pick = box.querySelector('.tr-pick');
+    const fill = () => openAddPicker(pick, phase, card, key, at, close);
+    box.querySelector('[data-x]').addEventListener('click', close);
+    box.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', () => {
+      phase = b.dataset.p;
+      box.querySelectorAll('[data-p]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); });
+      fill();
+    }));
     fill();
   }
 

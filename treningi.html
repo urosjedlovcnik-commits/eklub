@@ -71,13 +71,30 @@
   .tr-seg button{border:0;background:#fff;padding:6px 10px;cursor:pointer;font-size:13px}
   .tr-seg button.active{background:#1f2937;color:#fff}
   .tr-add{display:flex;gap:6px;margin-top:8px}
-  .tr-ins{position:relative;margin:-4px 0;z-index:1}
-  .tr-ins-btn{display:block;margin:0 auto;width:30px;height:22px;line-height:18px;padding:0;border:1px dashed #94a3b8;border-radius:999px;background:#fff;color:#475569;font-size:16px;font-weight:700;cursor:pointer;opacity:.7}
-  .tr-ins-btn:hover,.tr-ins-btn:focus{opacity:1;border-color:var(--pri);color:var(--pri)}
-  @media (hover:none){.tr-ins-btn{opacity:1}}
-  .tr-ins-box{margin:10px 0 12px;padding:8px;border:1px solid var(--pri);border-radius:10px;background:#f8fafc}
-  .tr-ins-box .tr-add{margin-top:0}
-  .tr-ins-box .tr-pick{border:0;padding:0;margin-top:6px;background:none}
+  /* Vstavljanje med vrsticami: tanka črta z gumbom, ki se pokaže ob premiku miške (na telefonu je vedno vidna). */
+  .tr-ins{position:relative;height:18px;margin:-9px 0;z-index:2}
+  .tr-ins::before{content:"";position:absolute;left:0;right:0;top:50%;border-top:2px solid var(--pri);opacity:0;transition:opacity .15s}
+  .tr-ins-btn{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 10px 0 6px;border:1px solid #bfdbfe;border-radius:999px;background:#fff;color:var(--pri);font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer;box-shadow:0 1px 3px rgba(15,23,42,.12);opacity:0;transition:opacity .15s,background .15s}
+  .tr-ins-plus{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:var(--pri);color:#fff;font-size:13px;line-height:1}
+  .tr-ins:hover::before,.tr-ins:focus-within::before,.tr-ins.open::before{opacity:.35}
+  .tr-ins:hover .tr-ins-btn,.tr-ins-btn:focus-visible,.tr-ins.open .tr-ins-btn{opacity:1}
+  .tr-ins-btn:hover{background:#eff6ff}
+  .tr-ins.open{height:auto;margin:6px 0 10px}
+  .tr-ins.open .tr-ins-btn{position:static;transform:none;margin:0 auto 6px;display:flex}
+  .tr-ins.open::before{top:12px}
+  @media (hover:none){
+    .tr-ins{height:26px;margin:-6px 0}
+    .tr-ins-btn{opacity:1;padding:0 4px;box-shadow:none;background:#eff6ff;border-color:#dbeafe}
+    .tr-ins:not(.open) .tr-ins-label{display:none}
+  }
+  .tr-ins-box{padding:10px;border:1px solid #bfdbfe;border-radius:12px;background:#f8fafc;box-shadow:0 4px 14px rgba(37,99,235,.08)}
+  .tr-ins-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+  .tr-ins-types{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+  .tr-ins-type{padding:5px 10px;border:1px solid var(--border);border-radius:999px;background:#fff;font-size:13px;cursor:pointer}
+  .tr-ins-type:hover{border-color:var(--pri)}
+  .tr-ins-type.on{background:var(--pri);border-color:var(--pri);color:#fff;font-weight:600}
+  .tr-ins-box .tr-pick{border:0;padding:0;margin-top:0;background:none}
+  .tr-ins-box .tr-pick input{width:100%;box-sizing:border-box}
   .tr-explain-btn{font-size:11px;padding:1px 8px;border-radius:999px;border:1px solid var(--border);background:#fff;color:var(--pri);cursor:pointer}
   .tr-explain{margin-top:6px;padding:8px 10px;border-radius:10px;background:#eff6ff;font-size:13px}
   .tr-explain[hidden]{display:none}

@@ -2137,6 +2137,49 @@ document.addEventListener('DOMContentLoaded', () => {
     /** 200 -> "0.2", 1250 -> "1.25", 2000 -> "2.0" (kot v zvezku). */
     const ctKm = (m) => { const t = String(Math.round(m) / 1000); return t.includes('.') ? t : t + '.0'; };
 
+    // ---- »Kaj pomeni?«: razlaga kratic po šifrantu (naloži se šele ob prvem kliku) ----
+    const CT_EXPLAIN_PHASES = new Set(['ogrevalna', 'vaje', 'glavna', 'zakljucek']);
+    let ctDictPromise = null;
+    function loadCtDict() {
+      if (ctDictPromise) return ctDictPromise;
+      const core = window.TreningiCore ? Promise.resolve() : new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = './treningi-core.js';
+        s.onload = resolve;
+        s.onerror = () => reject(new Error('Razlage ni mogoče naložiti.'));
+        document.head.appendChild(s);
+      });
+      const codes = supabase.from('training_codes').select('code, meaning, category, aliases, explanation, video_url').eq('active', true);
+      ctDictPromise = Promise.all([core, codes]).then(([, r]) => {
+        if (r.error) throw r.error;
+        return window.TreningiCore.buildDict(r.data || [], true);
+      });
+      ctDictPromise.catch(() => { ctDictPromise = null; });
+      return ctDictPromise;
+    }
+    async function toggleCtExplain(btn) {
+      const box = btn.nextElementSibling;
+      const open = box.hidden;
+      box.hidden = !open;
+      btn.setAttribute('aria-expanded', String(open));
+      btn.textContent = open ? 'Skrij razlago' : 'Kaj pomeni?';
+      if (!open || box.dataset.ready) return;
+      box.textContent = 'Nalagam šifrant …';
+      const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      try {
+        const dict = await loadCtDict();
+        const text = btn.dataset.ctExplain;
+        const rows = TreningiCore.explainText(text, dict);
+        const unknown = TreningiCore.parseText(text, dict).unknown;
+        box.innerHTML = (rows.length ? `<dl>${rows.map(r => `<dt>${esc(r.term)}</dt><dd>${esc(r.meaning)}${r.explanation ? `<span class="ct-explain-note"> · ${esc(r.explanation)}</span>` : ''}${r.video_url && /^https:\/\//.test(r.video_url) ? ` <a href="${esc(r.video_url)}" target="_blank" rel="noopener noreferrer">video</a>` : ''}</dd>`).join('')}</dl>` : '<p>V zapisu ni kratic iz šifranta.</p>') +
+          (unknown.length ? `<p class="ct-explain-note">Ni v šifrantu: ${unknown.map(esc).join(', ')}</p>` : '');
+        box.dataset.ready = '1';
+      } catch (e) {
+        console.warn(e);
+        box.textContent = 'Razlage trenutno ni mogoče naložiti. Poskusi znova.';
+      }
+    }
+
     /** Prikaže treninge, sestavljene na podstrani Treningi, za ta termin in dan (RLS: samo lastni). */
     async function renderComposedTraining(ymd, termId) {
       const box = document.getElementById('composedTrainingBlock');
@@ -2179,7 +2222,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const b = i.level_variants && i.level_variants.B && i.level_variants.B.text;
             soFar += i.meters || 0;
             return `<div class="ct-row ${escCt(i.phase)}"><div><span class="ct-phase">${escCt(CT_PHASES[i.phase] || i.phase)}${/^nova(:|\||$)/.test(i.notes || '') ? ' · <span class="ct-nova">★ nova serija</span>' : ''}</span>
-              <span class="ct-text">${escCt(i.text)}</span>${b ? `<div class="ct-b">B: ${escCt(b)}</div>` : ''}</div>
+              <span class="ct-text">${escCt(i.text)}</span>${b ? `<div class="ct-b">B: ${escCt(b)}</div>` : ''}
+              ${CT_EXPLAIN_PHASES.has(i.phase) && String(i.text || '').trim() ? `<button type="button" class="ct-explain-btn" data-ct-explain="${escCt(i.text + (b ? '\n' + b : ''))}" aria-expanded="false">Kaj pomeni?</button><div class="ct-explain" hidden></div>` : ''}</div>
               <span class="ct-m">${i.meters} m<span class="ct-km" title="Skupaj do konca te serije (km)">${ctKm(soFar)}</span></span></div>`;
           }).join('')}
           <div class="ct-foot"><strong>${t.total_meters || items.reduce((a, i) => a + (i.meters || 0), 0)} m${t.estimated_minutes ? ` · ~${t.estimated_minutes} min` : ''}</strong>
@@ -2188,6 +2232,7 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>`;
       }).join('');
       box.querySelectorAll('[data-ocena]').forEach(el => TreningOcena.render(el, data.find(t => t.id === el.dataset.ocena), supabase));
+      box.querySelectorAll('[data-ct-explain]').forEach(btn => btn.addEventListener('click', () => toggleCtExplain(btn)));
       box.hidden = false;
       if (jump) jump.hidden = false;
     }
