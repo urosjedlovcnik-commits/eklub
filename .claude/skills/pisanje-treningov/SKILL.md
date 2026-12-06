@@ -56,6 +56,7 @@ Različica »glavna takoj« (ogrevalna → glavna → 50 RAZP → vaje) je mogo�
 ## Ogrevalna serija
 
 - Ista ogrevalna serija se ne ponovi **28 dni (4 tedne)**, v nobenem terminu nivoja.
+- **`M VB1T` (vsakič brez ene tehnike) ima 4 kombinacije, zato je število ponovitev deljivo s 4:** `4x75 M VB1T` ali `8x75 M VB1T`, nikoli `6x75`. Velja v vseh fazah (tudi kot vrstica v glavni).
 
 ## Razplavanje
 
@@ -93,7 +94,7 @@ Enkrat v koledarskem mesecu ob četrtku, vsaj 3 tedne po prejšnjem. A in B plav
 4. Ponovitve: glavna 60 dni, vaja 28 dni, ogrevalna 28 dni, ORKA/BIONDI 28 dni.
 5. A in B: serije vaj se menjajo po 25 in po 50.
 6. Max: skupaj do 150 m, razen če je šprinterski; v kosu do 100 m.
-7. Sodo število dolžin pri vajah po strani.
+7. Sodo število dolžin pri vajah po strani; `VB1T` samo 4x, 8x …
 
 ## Ocene in zgledi
 
@@ -121,6 +122,7 @@ Ocena **8 ali več = zgled**. Če je označen vidik, je zgled samo ta del, sicer
 | 6. 12. 2026 | vsi | Po zamenjavi glavne serije je bil trening prekratek (1650 m namesto 2200–2500 m). | Pri zamenjavi primerna dolžina in samodejna dopolnitev. |
 | 6. 12. 2026 | vsi | Če glavna iz knjižnice ne pride na dolžino, naj bo prvi pristop nova inovativna glavna serija, šele nato ostalo. | ★ glavna potrebne dolžine pred dopolnjevanjem. |
 | 6. 12. 2026 | vsi | Vaje in ogrevalne naj se ne ponovijo vsaj 4 tedne, v vseh terminih (plavalci nadomeščajo in hodijo na različne termine). | Vaja in ogrevalna 28 dni. |
+| 6. 12. 2026 | A, B | `6x75 M VB1T` ni mogoča, mora biti 4x ali 8x. | VB1T: ponovitve deljive s 4 (`badCycle`). |
 
 ## Kaj upošteva generator
 
@@ -137,3 +139,4 @@ Ocena **8 ali več = zgled**. Če je označen vidik, je zgled samo ta del, sicer
 | Težje vaje po 25, lažje po 50 | ne (čaka na trenerjevo oznako težavnosti) |
 | Vaja in ogrevalna 28 dni (`vaje_repeat_days`, `ogrevalna_repeat_days`) | da |
 | Zamenjava glavne: primerna dolžina, nato nova ★ glavna potrebne dolžine (`mainNeed`, `suggestNewSet` z `meters`), šele nato samodejna dopolnitev (`fitLength`) | da |
+| VB1T samo 4x, 8x … (`badCycle`; knjižnica, zamenjava, nove ★, opozorilo pri seriji) | da |
