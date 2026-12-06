@@ -521,6 +521,14 @@
     }
     if (C.invalidDrill(it.text, S.settings)) info = (info ? info + ' · ' : '') + `⚠ ${C.invalidDrill(it.text, S.settings)} ni vaja`;
     if (C.badCycle(it.text)) info = (info ? info + ' · ' : '') + '⚠ ' + C.badCycle(it.text);
+    if (C.LIBRARY_PHASES.includes(it.phase) && it.text.trim()) {
+      // Posamezna vaja: 3 tedni (v vseh terminih nivoja) in ne dvakrat v istem treningu.
+      const lim = S.settings.vaje_part_repeat_days;
+      const rp = C.recentParts(it.text, S.history.filter(h => h.date !== card.slot.date), levelKey(card.slot.levels), card.slot.date, S.settings);
+      rp.forEach(r => { info = (info ? info + ' · ' : '') + `⚠ ${r.part} pred ${r.days} dnevi (vsaj ${lim})`; });
+      const sp = C.sharedParts(it.text, card.items.filter(x => x !== it).map(x => x.text));
+      if (sp.length) info = (info ? info + ' · ' : '') + `⚠ ${sp.join(', ')} že v drugi seriji tega treninga`;
+    }
     if (C.overMaxDistance(it.text, S.settings)) info = (info ? info + ' · ' : '') + `⚠ max razdalja je daljša od ${S.settings.max_distance} m`;
     wrap.innerHTML = `
       <div class="tr-item-head">
@@ -670,6 +678,11 @@
       // A in B: po 25 naj sledi serija po 50 in obratno (če je takšna na voljo).
       const want = wantDrillDistance(card, idx);
       if (want) { const alt = pool.filter(s => C.drillDistance(s.text) === want); if (alt.length) pool = alt; }
+    }
+    // Posamezna vaja (KBD, SHARK 1, H RRU 90° …) ne prej kot v 3 tednih in ne dvakrat v istem treningu (v vseh fazah).
+    {
+      const fresh = pool.filter(s => !C.recentParts(s.text, hist, lk, card.slot.date, S.settings).length && !C.sharedParts(s.text, others).length);
+      if (fresh.length || phase === 'vaje') pool = fresh;
     }
     if (lk === 'C') {
       // Raje serija, po kateri noge ne ostanejo brez vaj za isto tehniko.

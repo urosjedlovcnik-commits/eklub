@@ -31,6 +31,8 @@
     max_distance: 100,
     // Vaje: ista vaja (ne glede na število ponovitev) se ne ponovi 4 tedne, v nobenem terminu nivoja.
     vaje_repeat_days: 28,
+    // Posamezna vaja znotraj serije (npr. KBD, KN BOK, K RRU PESTI) se ne ponovi 3 tedne, v nobeni fazi in v nobenem terminu nivoja.
+    vaje_part_repeat_days: 21,
     // Ogrevalna: ista serija se ne ponovi 4 tedne, v nobenem terminu nivoja (plavalci hodijo na različne termine).
     ogrevalna_repeat_days: 28,
     // Pogostost formatov pri vajah (privzeto 1): 6x50 je redkost, 10x25 in podobno pogosteje.
@@ -624,11 +626,95 @@
     }
     return best;
   }
-  /** Vaje, ki na ta dan niso blokirane s pravilom 4 tednov. */
+  // ---------- Posamezne vaje v seriji ----------
+  // Besede, ki same po sebi niso vaja: tehnika, noge, cela tehnika, rekviziti, intenzivnost, razplavanje.
+  const GENERIC_PART = new Set(('K H D P M MM CT N KN HN DN PN VL KVL HVL DVL PVL KPL HPL KL HL PL BREZ L V ML LOP DESKA NOGE VAJE ROKE ' +
+    'RAZP EASY MAX HITRO POČASI NORMALNO STOPNJUJ T TEMPO STIL VB1T MBK MBD MBP MBH MAD X IN ALI Z NA PO OD DO VSAK VSAKIČ').split(' '));
+  // Stopnjevanje (1-4, 4-1, 1-3-1) ni vaja; 2-2, 3-1 (H 3-1), 6-3-6, 3+1 pa so. Razdalje (25+50) tudi niso vaja.
+  const PROGRESSION = /^(1-[2-5]|[45]-1|1-[2-5]-1|(25|50|75|100)(\+(25|50|75|100))+)$/;
+  // Različni zapisi iste vaje: HV RRU 90° = H RRU 90°, K RRU PESTI = RRU PESTI, SHARK = SHARK 1.
+  function partKey(toks) {
+    let t = toks.map(x => ({ KV: 'K', HV: 'H', DV: 'D' }[x] || x));
+    // Kravl je privzet: K pred besedno vajo (RRU, SHARK, VISOK KOMOLEC …) izpustimo; K 2-2 ostane.
+    if (t[0] === 'K' && t.length > 1 && /^[A-ZČŠŽ]/.test(t[1]) && !GENERIC_PART.has(t[1])) t = t.slice(1);
+    let key = t.join(' ').replace(/\bRV(?! 90°)/g, 'RV 90°');
+    if (key === 'SHARK') key = 'SHARK 1';
+    return key;
+  }
+  /**
+   * Posamezne vaje v seriji, npr. "10x25 PL ↑KN DR ↓SCULLING KN" -> ["KN DR", "SCULLING KN"],
+   * "4x25 1x KBD 1x MAX" -> ["KBD"]. Cela tehnika, same noge in razplavanje niso vaje.
+   */
+  function drillParts(text) {
+    const out = [];
+    String(text || '').toUpperCase().split('\n').forEach(line => {
+      const l = cleanQuotes(line).replace(/[()]/g, ' ')
+        .replace(/@\S+/g, ' ').replace(/\bP\d+\S*/g, ' ').replace(/\b\d+:\d\d(-\d+:\d\d)?\b/g, ' ')
+        .replace(/\b\d+\s*X\d+(?![\d'"])/g, ' ').replace(/^\s*\d+\s*X\s+\d+(?![\d'"])/, ' ');
+      l.split(/[↑↓]|\s\/\s|\s\+\s|\b\d+\s*X(?=\s|[A-ZČŠŽ])/).forEach(piece => {
+        const toks = piece.trim().split(/\s+/).map(t => t.replace(/!+$/, '')).filter(t => t && !/^\d+$/.test(t) && t !== 'PL');
+        if (!toks.length) return;
+        const meaningful = toks.some(t => {
+          if (t.includes('/')) return t.split('/').some(x => x && !GENERIC_PART.has(x) && !/^\d+$/.test(x));
+          if (/^[\d\-+°]+$/.test(t)) return !PROGRESSION.test(t) && /[-+]/.test(t);
+          return !GENERIC_PART.has(t) && !/^\d+X\d+$/.test(t);
+        });
+        if (!meaningful) return;
+        const key = partKey(toks);
+        if (!out.includes(key)) out.push(key);
+      });
+    });
+    return out;
+  }
+  // Kazalo: nivo -> vaja -> datumi (iz zgodovine vseh faz). Zgodovina je med enim generiranjem nespremenjena.
+  const partsIndexCache = new WeakMap();
+  function partsIndex(history) {
+    let idx = partsIndexCache.get(history);
+    if (idx) return idx;
+    idx = new Map();
+    const fpCache = new Map();
+    (history || []).forEach(h => {
+      if (!h || !h.fingerprint) return;
+      let parts = fpCache.get(h.fingerprint);
+      if (!parts) { parts = drillParts(h.fingerprint); fpCache.set(h.fingerprint, parts); }
+      if (!parts.length) return;
+      if (!idx.has(h.level)) idx.set(h.level, new Map());
+      const m = idx.get(h.level);
+      parts.forEach(p => { if (!m.has(p)) m.set(p, []); m.get(p).push(h.date); });
+    });
+    partsIndexCache.set(history, idx);
+    return idx;
+  }
+  /** Vaje iz zapisa, ki so bile v zadnjih (ali naslednjih) N dneh: [{ part, days }]. */
+  function recentParts(text, history, level, date, settings) {
+    const limit = (settings && settings.vaje_part_repeat_days) || DEFAULT_SETTINGS.vaje_part_repeat_days;
+    const m = partsIndex(history).get(level);
+    if (!m || !date) return [];
+    const out = [];
+    drillParts(text).forEach(p => {
+      const dates = m.get(p);
+      if (!dates) return;
+      let best = null;
+      dates.forEach(d0 => { const d = Math.abs(daysBetween(d0, date)); if (best === null || d < best) best = d; });
+      if (best !== null && best < limit) out.push({ part: p, days: best });
+    });
+    return out;
+  }
+  /** Vaje, ki so v zapisu in tudi v drugih serijah istega treninga. */
+  function sharedParts(text, others) {
+    const mine = drillParts(text);
+    if (!mine.length) return [];
+    const theirs = new Set();
+    (others || []).forEach(o => drillParts(o).forEach(p => theirs.add(p)));
+    return mine.filter(p => theirs.has(p));
+  }
+
+  /** Vaje, ki na ta dan niso blokirane s pravilom 4 tednov (cela serija) in 3 tednov (posamezna vaja). */
   function availableDrills(sets, history, level, date, settings) {
     return sets.filter(s => {
       const d = lastDrillDays(history, s.fingerprint, level, date);
-      return (d === null || d >= settings.vaje_repeat_days) && !exclusiveTooSoon(s.text, history, level, date, settings);
+      return (d === null || d >= settings.vaje_repeat_days) && !exclusiveTooSoon(s.text, history, level, date, settings) &&
+        !recentParts(s.text, history, level, date, settings).length;
     });
   }
   function drillWeight(set, history, level, date, settings) {
@@ -1014,6 +1100,8 @@
       if (phase === 'glavna' && opts.only50 && !onlyFifties(text)) continue;
       if (unevenSides(text) || badCycle(text)) continue;
       if (opts.date && exclusiveTooSoon(text, history, level, opts.date, settings)) continue;
+      // Posamezna vaja ne prej kot v 3 tednih in ne že v drugi seriji istega treninga (če se le da).
+      if (i < (opts.meters ? 500 : 100) && ((opts.date && recentParts(text, history, level, opts.date, settings).length) || sharedParts(text, opts.others).length)) continue;
       if (phase === 'glavna' && isSprintTexts([text], settings) !== !!opts.sprint) continue;
       const meters = parseText(text, dict).meters;
       if (opts.meters) { if (meters < opts.meters[0] || meters > opts.meters[1]) continue; }
@@ -1328,6 +1416,7 @@
     };
     // Vaje brez plavutk (razen prsnih ipd.) so v zvezku izjema.
     const vajeWeight = memo(v => drillWeight(v, history, lk, date, settings) * exBoost(v) * (needsFins(v.text) ? 0.2 : 1));
+    const recentN = memo(s => recentParts(s.text, history, lk, date, settings).length);
     const maxM = memo(x => x ? maxMeters(x.text) : 0);
     const warmDays = memo(w => lastUseDays(history, w.fingerprint, lk, 'ogrevalna', date));
 
@@ -1372,6 +1461,8 @@
         if (keys.has(drillKey(v.fingerprint))) return true; // ista vaja v drugem formatu
         if (exclusiveConflict(v.text, vs.map(x => x.text), settings)) return true;
         if (isApnea(v.text) && apneaRepeat(texts().concat(v.text), history, lk)) return true;
+        // Ista posamezna vaja (npr. KBD, SHARK 1) ne dvakrat v istem treningu.
+        if (sharedParts(v.text, texts()).length) return true;
         keys.add(drillKey(v.fingerprint));
         vs.push(v);
         return true;
@@ -1423,6 +1514,13 @@
       fmts.forEach(f => { if (fw[f] != null && fw[f] < 0.5) score += 0.7; });
       score += fmts.length - new Set(fmts).size;
       if (warm) { const d = warmDays(warm); if (d !== null && d < settings.ogrevalna_repeat_days) score += 3; }
+      // Posamezna vaja (v katerikoli seriji) ne prej kot v 3 tednih in ne dvakrat v istem treningu.
+      if (score < (best ? best.score : Infinity)) {
+        const all = [warm, main, z].concat(vs).filter(Boolean);
+        score += 8 * all.reduce((a, s) => a + recentN(s), 0);
+        const seen = new Set();
+        all.forEach(s => drillParts(s.text).forEach(p => { if (seen.has(p)) score += 8; seen.add(p); }));
+      }
       if (isC && legsWithoutDrills(texts()).length) score += 60;
       // Kadar šprinta ne sme biti, naj tudi vaje in zaključek ne prinesejo čez mejo metrov max.
       if (noSprint && maxM(main) + maxM(z) + maxM(warm) + vs.reduce((a, v) => a + maxM(v), 0) > settings.sprint_max_meters) score += 25;
@@ -1505,6 +1603,6 @@
     buildDict, parseLine, parseText, toStructure, normalizeText, fingerprint, stripTargets, addTargets, bVariant,
     estimateMinutes, parseTime, formatTime, libraryFromTrainings, generateTraining, arrangeOrder,
     weekSlots, historyFromTraining, historyLevel, lastUseDays, lastDrillDays, drillKey, setFormat, drillDistance, sameDistancePairs,
-    availableDrills, drillWeight, suggestNewSet, onlyFifties, jointStatus, jointLevel, apneaKinds, isApnea, apneaRepeat, apneaPairUsed, weeklyOnceUsed, weekRuleIssues, invalidDrill, needsFins, withFins, needsFins, withFins, lineRole, likeStructure, likeMain, exampleSets, EXAMPLE_MAINS, drillStrokes, splitStrokes, orderDrills, exclusiveConflict, exclusiveTooSoon, lastExclusiveDays, tidyText, unevenSides, badCycle, explainText, strokeUse, legsWithoutDrills, maxMeters, longestMaxLine, overMaxDistance, isSprintTexts, isSprintMain, addDays, daysBetween, weekday, mulberry32
+    availableDrills, drillWeight, suggestNewSet, onlyFifties, jointStatus, jointLevel, apneaKinds, isApnea, apneaRepeat, apneaPairUsed, weeklyOnceUsed, weekRuleIssues, invalidDrill, needsFins, withFins, needsFins, withFins, lineRole, likeStructure, likeMain, exampleSets, EXAMPLE_MAINS, drillStrokes, splitStrokes, orderDrills, exclusiveConflict, exclusiveTooSoon, lastExclusiveDays, tidyText, unevenSides, badCycle, explainText, drillParts, recentParts, sharedParts, strokeUse, legsWithoutDrills, maxMeters, longestMaxLine, overMaxDistance, isSprintTexts, isSprintMain, addDays, daysBetween, weekday, mulberry32
   };
 });
