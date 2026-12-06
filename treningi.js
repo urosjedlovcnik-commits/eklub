@@ -1019,16 +1019,21 @@
     if (ev.button !== undefined && ev.button !== 0) return;
     ev.preventDefault();
     const list = wrap.parentElement;
-    const from = Array.prototype.indexOf.call(list.children, wrap);
+    // Štejejo samo vrstice treninga (ne »+« za vstavljanje med njimi).
+    const rows = () => Array.prototype.filter.call(list.children, r => r.classList.contains('tr-item'));
+    const from = rows().indexOf(wrap);
     const handle = ev.currentTarget;
     let lastY = ev.clientY, raf = 0;
+    // Med vlečenjem »+« skrijemo, da se vrstice ne premikajo zaradi njih.
+    list.classList.add('tr-sorting');
     wrap.classList.add('tr-dragging');
     document.body.classList.add('tr-noselect');
     try { handle.setPointerCapture(ev.pointerId); } catch (e) { /* starejši brskalniki */ }
     const place = () => {
-      const others = Array.prototype.filter.call(list.children, r => r !== wrap);
+      const others = rows().filter(r => r !== wrap);
       const before = others.find(r => { const b = r.getBoundingClientRect(); return lastY < b.top + b.height / 2; });
-      if (before) { if (wrap.nextElementSibling !== before) list.insertBefore(wrap, before); } else if (list.lastElementChild !== wrap) list.appendChild(wrap);
+      if (before) { if (rows()[rows().indexOf(before) - 1] !== wrap) list.insertBefore(wrap, before); }
+      else if (rows().pop() !== wrap) list.appendChild(wrap);
     };
     const scroll = () => {
       raf = 0;
@@ -1037,14 +1042,18 @@
       place();
       raf = requestAnimationFrame(scroll);
     };
-    const move = (e) => { lastY = e.clientY; place(); if (!raf) raf = requestAnimationFrame(scroll); };
+    // Poslušamo na oknu: ko se vrstica premakne v seznamu, brskalnik sprosti »ujeti« kazalec (setPointerCapture).
+    const pid = ev.pointerId;
+    const move = (e) => { if (e.pointerId !== pid) return; e.preventDefault(); lastY = e.clientY; place(); if (!raf) raf = requestAnimationFrame(scroll); };
     const end = (e) => {
-      handle.removeEventListener('pointermove', move);
-      handle.removeEventListener('pointerup', end);
-      handle.removeEventListener('pointercancel', end);
+      if (e.pointerId !== pid) return;
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
       if (raf) cancelAnimationFrame(raf);
       document.body.classList.remove('tr-noselect');
-      const to = Array.prototype.indexOf.call(list.children, wrap);
+      list.classList.remove('tr-sorting');
+      const to = rows().indexOf(wrap);
       if (e.type === 'pointerup' && to !== from && to >= 0) {
         const [it] = card.items.splice(from, 1);
         card.items.splice(to, 0, it);
@@ -1052,9 +1061,9 @@
       }
       rerenderCard(key);
     };
-    handle.addEventListener('pointermove', move);
-    handle.addEventListener('pointerup', end);
-    handle.addEventListener('pointercancel', end);
+    window.addEventListener('pointermove', move, { passive: false });
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
   }
 
   async function saveCard(key, status) {
