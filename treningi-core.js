@@ -29,10 +29,15 @@
     sprint_max_meters: 150,
     // Najdaljša posamezna razdalja max (noge ali šprint); ponovitev v seriji je lahko več.
     max_distance: 100,
-    // Vaje: ista vaja (ne glede na število ponovitev) se ne ponovi 3 tedne.
-    vaje_repeat_days: 21,
+    // Vaje: ista vaja (ne glede na število ponovitev) se ne ponovi 4 tedne, v nobenem terminu nivoja.
+    vaje_repeat_days: 28,
+    // Ogrevalna: ista serija se ne ponovi 4 tedne, v nobenem terminu nivoja (plavalci hodijo na različne termine).
+    ogrevalna_repeat_days: 28,
     // Pogostost formatov pri vajah (privzeto 1): 6x50 je redkost, 10x25 in podobno pogosteje.
     vaje_format_weights: { '10x25': 3, '12x25': 2, '8x25': 1.5, '6x25': 1.5, '6x50': 0.15, '8x50': 0.15, '10x50': 0.3 },
+    // A in B: zaporedni seriji vaj naj bosta različno dolgi (po 25 tehnično zahtevnejše, po 50 lažje).
+    vaje_alternate_distance: true,
+    vaje_same_distance_penalty: 4,
     levels: {
       A: { meters_min: 2200, meters_max: 2500, warmup_m: 300, pace_per_100_sec: 85 },
       B: { meters_min: 2200, meters_max: 2500, warmup_m: 300, pace_per_100_sec: 85 },
@@ -545,6 +550,22 @@
     const m = String(text || '').match(/^\s*(\d+)\s*[xX]\s*(\d+)(?![\d'"])/);
     return m ? m[1] + 'x' + m[2] : 'drugo';
   }
+  /** Dolžina ponovitve v seriji vaj: 25 ali 50 (75 in 100 štejejo k daljšim); null, če ni jasna. */
+  function drillDistance(text) {
+    const m = String(text || '').match(/^\s*(?:\d+\s*[xX]\s*\(\s*)?(\d+)\s*[xX]\s*(\d+)(?![\d'"])/);
+    if (!m) return null;
+    const d = +m[2];
+    return d === 25 ? 25 : d >= 50 ? 50 : null;
+  }
+  /** Koliko zaporednih serij vaj je enako dolgih (25 in 25 ali 50 in 50). */
+  function sameDistancePairs(texts) {
+    let n = 0;
+    for (let i = 1; i < (texts || []).length; i++) {
+      const a = drillDistance(texts[i - 1]), b = drillDistance(texts[i]);
+      if (a && a === b) n++;
+    }
+    return n;
+  }
   function lastDrillDays(history, fp, level, date) {
     const key = drillKey(fp);
     let best = null;
@@ -555,7 +576,7 @@
     }
     return best;
   }
-  /** Vaje, ki na ta dan niso blokirane s pravilom 3 tednov. */
+  /** Vaje, ki na ta dan niso blokirane s pravilom 4 tednov. */
   function availableDrills(sets, history, level, date, settings) {
     return sets.filter(s => {
       const d = lastDrillDays(history, s.fingerprint, level, date);
@@ -912,12 +933,15 @@
     }[phase];
     if (!limits) return null;
     const make = { vaje: newDrill, ogrevalna: newWarmup, glavna: newMain, zakljucek: newZak }[phase];
-    for (let i = 0; i < 120; i++) {
+    // opts.meters = [od, do]: nova serija točno te dolžine (npr. glavna, da se trening izide); več poskusov.
+    for (let i = 0; i < (opts.meters ? 600 : 120); i++) {
       const raw = make(level, rng, { sprint: opts.sprint, only50: opts.only50, library, drills: opts.drills, exampleMains: opts.exampleMains, exampleLong: opts.exampleLong });
       // Vaje praviloma s plavutkami.
       const text = phase === 'vaje' ? withFins(raw) : raw;
       const fp = fingerprint(text);
       if (known.has(key(fp))) continue;
+      // A in B: dolžina, ki se menja s sosednjo serijo vaj (če je le mogoče).
+      if (phase === 'vaje' && opts.wantDistance && i < 100 && drillDistance(text) !== opts.wantDistance) continue;
       // Ista vaja na obeh straneh (↑X ↓X, 1x X 1x X) ni smiselna.
       const halves = text.match(/[↑↓][^↑↓]+/g);
       if (halves && halves.length === 2 && halves[0].slice(1).trim() === halves[1].slice(1).trim()) continue;
@@ -931,7 +955,8 @@
       if (opts.date && exclusiveTooSoon(text, history, level, opts.date, settings)) continue;
       if (phase === 'glavna' && isSprintTexts([text], settings) !== !!opts.sprint) continue;
       const meters = parseText(text, dict).meters;
-      if (meters < limits[0] || meters > (phase === 'glavna' && opts.only50 && level !== 'C' ? Math.min(limits[1], 1000) : limits[1])) continue;
+      if (opts.meters) { if (meters < opts.meters[0] || meters > opts.meters[1]) continue; }
+      else if (meters < limits[0] || meters > (phase === 'glavna' && opts.only50 && level !== 'C' ? Math.min(limits[1], 1000) : limits[1])) continue;
       return { phase, text, meters, fingerprint: fp, levels: [level], source: 'nova', isNew: true, main_type: phase === 'glavna' && opts.sprint ? 'sprint' : null };
     }
     return null;
@@ -1216,7 +1241,13 @@
       return (d === null ? 40 : Math.min(d, 60) + 1) * exBoost(s);
     });
 
-    const ogr = byPhase('ogrevalna');
+    // Ogrevalna: ista serija ne prej kot v 4 tednih (zgodovina nivoja zajema vse termine).
+    const ogrAll = byPhase('ogrevalna');
+    let ogr = ogrAll.filter(w => { const d = lastUseDays(history, w.fingerprint, lk, 'ogrevalna', date); return d === null || d >= settings.ogrevalna_repeat_days; });
+    if (!ogr.length && ogrAll.length) {
+      notes.push('Vse ogrevalne serije so bile uporabljene v zadnjih ' + settings.ogrevalna_repeat_days + ' dneh; dodaj nove v knjižnico.');
+      ogr = ogrAll;
+    }
     const allDrills = byPhase('vaje');
     let vaje = availableDrills(allDrills, history, lk, date, settings);
     if (vaje.length < 4 && allDrills.length) {
@@ -1321,12 +1352,16 @@
       }
       // V vaje ene tehnike naj se ne vriva vaja druge tehnike.
       if (score < (best ? best.score : Infinity)) score += 5 * splitCount(vs);
+      // A in B: če je ena serija vaj po 25, naj bo naslednja po 50 (in obratno).
+      if (!isC && settings.vaje_alternate_distance && vs.length > 1 && score < (best ? best.score : Infinity)) {
+        score += (settings.vaje_same_distance_penalty || 4) * sameDistancePairs(orderDrills(vs).map(v => v.text));
+      }
       // 6x50 in drugi redki formati ter več vaj v istem formatu naj bodo izjema.
       const fmts = vs.map(v => setFormat(v.text));
       const fw = settings.vaje_format_weights || {};
       fmts.forEach(f => { if (fw[f] != null && fw[f] < 0.5) score += 0.7; });
       score += fmts.length - new Set(fmts).size;
-      if (warm) { const d = warmDays(warm); if (d !== null && d < 14) score += 3; }
+      if (warm) { const d = warmDays(warm); if (d !== null && d < settings.ogrevalna_repeat_days) score += 3; }
       if (isC && legsWithoutDrills(texts()).length) score += 60;
       // Kadar šprinta ne sme biti, naj tudi vaje in zaključek ne prinesejo čez mejo metrov max.
       if (noSprint && maxM(main) + maxM(z) + maxM(warm) + vs.reduce((a, v) => a + maxM(v), 0) > settings.sprint_max_meters) score += 25;
@@ -1408,7 +1443,7 @@
     PHASES, PHASE_LABELS, LIBRARY_PHASES, DEFAULT_SETTINGS, REVIEW_CODES,
     buildDict, parseLine, parseText, toStructure, normalizeText, fingerprint, stripTargets, addTargets, bVariant,
     estimateMinutes, parseTime, formatTime, libraryFromTrainings, generateTraining, arrangeOrder,
-    weekSlots, historyFromTraining, historyLevel, lastUseDays, lastDrillDays, drillKey, setFormat,
+    weekSlots, historyFromTraining, historyLevel, lastUseDays, lastDrillDays, drillKey, setFormat, drillDistance, sameDistancePairs,
     availableDrills, drillWeight, suggestNewSet, onlyFifties, jointStatus, jointLevel, apneaKinds, isApnea, apneaRepeat, apneaPairUsed, weeklyOnceUsed, weekRuleIssues, invalidDrill, needsFins, withFins, needsFins, withFins, lineRole, likeStructure, likeMain, exampleSets, EXAMPLE_MAINS, drillStrokes, splitStrokes, orderDrills, exclusiveConflict, exclusiveTooSoon, lastExclusiveDays, tidyText, unevenSides, strokeUse, legsWithoutDrills, maxMeters, longestMaxLine, overMaxDistance, isSprintTexts, isSprintMain, addDays, daysBetween, weekday, mulberry32
   };
 });

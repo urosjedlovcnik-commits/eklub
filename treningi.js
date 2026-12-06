@@ -493,9 +493,13 @@
       if (d !== null && d < S.settings.main_repeat_days) info += ` · ⚠ manj kot ${S.settings.main_repeat_days} dni`;
       if (C.isSprintMain(it, S.settings)) info += ' · šprint';
     }
+    if (it.phase === 'ogrevalna' && it.text.trim()) {
+      const d = C.lastUseDays(S.history.filter(h => h.date !== card.slot.date), C.fingerprint(it.text), levelKey(card.slot.levels), 'ogrevalna', card.slot.date);
+      if (d !== null && d < S.settings.ogrevalna_repeat_days) info = `⚠ ista ogrevalna pred ${d} dnevi (vsaj ${S.settings.ogrevalna_repeat_days})`;
+    }
     if (it.phase === 'vaje' && it.text.trim()) {
       const d = C.lastDrillDays(S.history.filter(h => h.date !== card.slot.date), C.fingerprint(it.text), levelKey(card.slot.levels), card.slot.date);
-      if (d !== null && d < S.settings.vaje_repeat_days) info = `⚠ ista vaja pred ${d} dnevi`;
+      if (d !== null && d < S.settings.vaje_repeat_days) info = `⚠ ista vaja pred ${d} dnevi (vsaj ${S.settings.vaje_repeat_days})`;
       if (C.exclusiveConflict(it.text, card.items.filter(x => x !== it).map(x => x.text), S.settings)) info = '⚠ ORKA in BIONDI ne gresta skupaj';
       else {
         const ex = C.lastExclusiveDays(it.text, S.history.filter(h => h.date !== card.slot.date), levelKey(card.slot.levels), card.slot.date, S.settings);
@@ -592,9 +596,16 @@
       if (card.mainMode === 'sprint') pool = pool.filter(s => C.isSprintMain(s, S.settings));
       pool = pool.filter(s => { const d = C.lastUseDays(hist, s.fingerprint, lk, 'glavna', card.slot.date); return d === null || d >= S.settings.main_repeat_days; });
     }
+    if (phase === 'ogrevalna') {
+      // Ista ogrevalna ne prej kot v 4 tednih (v vseh terminih nivoja).
+      pool = pool.filter(s => { const d = C.lastUseDays(hist, s.fingerprint, lk, 'ogrevalna', card.slot.date); return d === null || d >= S.settings.ogrevalna_repeat_days; });
+    }
     if (phase === 'vaje') {
       const keys = new Set(card.items.filter((i, j) => i.phase === 'vaje' && j !== idx).map(i => C.drillKey(C.fingerprint(i.text))));
       pool = C.availableDrills(pool, hist, lk, card.slot.date, S.settings).filter(s => !keys.has(C.drillKey(s.fingerprint)));
+      // A in B: po 25 naj sledi serija po 50 in obratno (če je takšna na voljo).
+      const want = wantDrillDistance(card, idx);
+      if (want) { const alt = pool.filter(s => C.drillDistance(s.text) === want); if (alt.length) pool = alt; }
     }
     if (lk === 'C') {
       // Raje serija, po kateri noge ne ostanejo brez vaj za isto tehniko.
@@ -620,10 +631,12 @@
     if (withB(card, next)) { const b = C.bVariant(text, S.settings); next.variantB = b.text; next.variantBNote = b.note; }
     return next;
   }
-  function newSetFor(card, phase, idx, sprintHint) {
+  function newSetFor(card, phase, idx, sprintHint, meters) {
     const sprint = phase === 'glavna' && (card.mainMode === 'sprint' || (card.mainMode !== 'ne_sprint' && !!sprintHint));
     const exS = C.exampleSets(S.examples, levelKey(card.slot.levels), S.settings);
     return C.suggestNewSet(phase, {
+      wantDistance: phase === 'vaje' ? wantDrillDistance(card, idx) : null,
+      meters: meters || null,
       level: levelKey(card.slot.levels), library: S.library, history: historyExcluding(card.slot), dict: S.dict, drills: S.codes,
       exclude: card.items.map(i => C.fingerprint(i.text)), sprint, only50: !!card.joint && phase === 'glavna', exampleMains: exS.mains, exampleLong: exS.longMains, settings: S.settings, date: card.slot.date,
       others: card.items.filter((x, j) => j !== idx).map(i => i.text)
@@ -631,19 +644,166 @@
   }
   function newItem(card, idx, key) {
     const it = card.items[idx];
-    const n = newSetFor(card, it.phase, idx, it.phase === 'glavna' && C.isSprintMain(it, S.settings));
+    const sprintHint = it.phase === 'glavna' && C.isSprintMain(it, S.settings);
+    // Glavna: najprej nova serija takšne dolžine, da se trening izide.
+    const need = it.phase === 'glavna' ? mainNeed(card, idx) : null;
+    const n = (need && newSetFor(card, it.phase, idx, sprintHint, [need.min, need.max])) || newSetFor(card, it.phase, idx, sprintHint);
     if (!n) { alert('Za to fazo trenutno nimam nove serije.'); return; }
     card.items[idx] = itemFrom(card, it.phase, n, true);
     card.dirty = true;
+    if (it.phase === 'glavna') fitLengthWithNote(card);
     rerenderCard(key);
   }
   function swapItem(card, idx, key) {
     const it = card.items[idx];
-    const { pool, weight } = libraryPool(card, it.phase, idx);
+    let { pool, weight } = libraryPool(card, it.phase, idx);
     if (!pool.length) { alert('V knjižnici ni druge primerne serije za to fazo. Poskusi s ★ (nova serija).'); return; }
+    // Glavna serija: takšna dolžina, da se trening izide v ciljne metre.
+    if (it.phase === 'glavna') {
+      const need = mainNeed(card, idx);
+      const fits = need ? pool.filter(s => s.meters >= need.min && s.meters <= need.max) : [];
+      if (fits.length) pool = fits;
+      else {
+        // Prvi pristop: nova (★) glavna serija prave dolžine. Šele nato dopolnjevanje ostalega.
+        const n = need && newSetFor(card, 'glavna', idx, C.isSprintMain(it, S.settings), [need.min, need.max]);
+        if (n) {
+          card.items[idx] = itemFrom(card, 'glavna', n, true);
+          card.dirty = true;
+          banner(`V knjižnici ni glavne serije primerne dolžine (${need.min}–${need.max} m), zato je predlagana nova ★ (${n.meters} m). Preglej jo, preden jo potrdiš.`);
+          rerenderCard(key);
+          return;
+        }
+        pool = fitMainPool(card, idx, pool);
+      }
+    }
     card.items[idx] = itemFrom(card, it.phase, weightedRandom(pool, weight), false);
     card.dirty = true;
+    if (it.phase === 'glavna') fitLengthWithNote(card);
     rerenderCard(key);
+  }
+
+  /** A in B: dolžina (25 ali 50), ki se menja s sosednjimi serijami vaj; null = vseeno. idx -1 = nova vrstica na koncu vaj. */
+  function wantDrillDistance(card, idx) {
+    if (levelKey(card.slot.levels) === 'C' || !S.settings.vaje_alternate_distance) return null;
+    const pos = card.items.map((it, j) => (it.phase === 'vaje' ? j : -1)).filter(j => j >= 0);
+    let neighbors;
+    if (idx < 0) neighbors = pos.length ? [pos[pos.length - 1]] : [];
+    else { const k = pos.indexOf(idx); neighbors = [pos[k - 1], pos[k + 1]].filter(j => j != null); }
+    const ds = new Set(neighbors.map(j => C.drillDistance(card.items[j].text)).filter(Boolean));
+    if (ds.size !== 1) return null;
+    return ds.has(25) ? 50 : 25;
+  }
+
+  function itemMeters(it) { return C.parseText(it.text, S.dict).meters; }
+
+  /** Razpon dolžine glavne serije, s katero je trening v ciljnih metrih in glavna nosi trening; null, če ga ni. */
+  function mainNeed(card, idx) {
+    const { lv } = cardTotals(card);
+    const isC = levelKey(card.slot.levels) === 'C';
+    const rest = card.items.reduce((a, it, j) => (j === idx ? a : a + itemMeters(it)), 0);
+    const vajeM = card.items.reduce((a, it, j) => (j !== idx && it.phase === 'vaje' ? a + itemMeters(it) : a), 0);
+    let min = lv.meters_min - rest, max = lv.meters_max - rest;
+    if (!isC) min = Math.max(min, vajeM, Math.ceil(0.3 / 0.7 * rest));
+    if (card.joint) max = Math.min(max, 1050);
+    // C: glavna največ okrog 350 m; daljši trening dopolnijo vaje.
+    if (isC) max = Math.min(max, 350);
+    // A in B: glavna največ okrog 1250 m (večinoma do 1100); preostanek dopolni fitLength.
+    else max = Math.min(max, 1250);
+    min = Math.max(min, 100);
+    return min <= max ? { min, max } : null;
+  }
+
+  /** Glavne serije iz nabora, s katerimi se trening izide v ciljno dolžino (in glavna nosi trening). */
+  function fitMainPool(card, idx, pool) {
+    const { lv } = cardTotals(card);
+    const isC = levelKey(card.slot.levels) === 'C';
+    const rest = card.items.reduce((a, it, j) => (j === idx ? a : a + itemMeters(it)), 0);
+    const vajeM = card.items.reduce((a, it, j) => (j !== idx && it.phase === 'vaje' ? a + itemMeters(it) : a), 0);
+    const fits = pool.filter(s => {
+      const t = rest + s.meters;
+      return t >= lv.meters_min && t <= lv.meters_max && (isC || s.meters >= Math.max(vajeM, 0.3 * t));
+    });
+    if (fits.length) return fits;
+    // Nobena se ne izide sama: najdaljše, ki še ne preseže cilja (ostalo dopolni fitLength).
+    const under = pool.filter(s => rest + s.meters <= lv.meters_max);
+    if (under.length) {
+      const top = Math.max(...under.map(s => s.meters));
+      return under.filter(s => s.meters >= top - 200);
+    }
+    const min = Math.min(...pool.map(s => s.meters));
+    return pool.filter(s => s.meters <= min + 100);
+  }
+
+  /**
+   * Trening dopolni (ali skrajša) do ciljne dolžine: zaključno razplavanje 50/100, zaključek iz knjižnice
+   * in po potrebi še ena serija vaj. Vrne opis sprememb ali null.
+   */
+  function fitLength(card) {
+    const { meters, lv } = cardTotals(card);
+    if (meters >= lv.meters_min && meters <= lv.meters_max) return null;
+    const lk = levelKey(card.slot.levels);
+    const mid = (lv.meters_min + lv.meters_max) / 2;
+    const finIdx = card.items.findIndex(i => i.phase === 'zakljucno_razplavanje' && /^\s*(50|100)\s*RAZP\s*$/i.test(i.text));
+    const finM = finIdx >= 0 ? itemMeters(card.items[finIdx]) : 0;
+    const zakIdx = card.items.findIndex(i => i.phase === 'zakljucek');
+    const zakM = zakIdx >= 0 ? itemMeters(card.items[zakIdx]) : 0;
+    const nVaje = card.items.filter(i => i.phase === 'vaje').length;
+    const base = meters - finM - zakM;
+    const zp = libraryPool(card, 'zakljucek', zakIdx);
+    const free = (lk === 'C' ? 5 : 3) - nVaje;
+    const vp = free > 0 ? libraryPool(card, 'vaje', -1) : { pool: [], weight: () => 1 };
+    const want = wantDrillDistance(card, -1);
+    const recent = (w, s) => Math.min(w(s), 60) / 60;
+    const finAlts = finIdx >= 0 ? [finM, finM === 50 ? 100 : 50] : [0];
+    const zakAlts = [{ keep: true, m: zakM }].concat(zakIdx >= 0 ? [{ set: null, m: 0 }] : [], zp.pool.map(s => ({ set: s, m: s.meters })));
+    // Ena ali (če je prostor) dve dodatni seriji vaj; pri dveh le iz 30 najprimernejših, različni vaji.
+    const drillPen = (s, prev) => {
+      const d = C.drillDistance(s.text), w = prev ? (C.drillDistance(prev.text) === 25 ? 50 : 25) : want;
+      return -recent(vp.weight, s) + (w && d && d !== w ? 2 : 0);
+    };
+    const vajeAlts = [{ sets: [], m: 0, pen: 0 }].concat(vp.pool.map(s => ({ sets: [s], m: s.meters, pen: 2.5 + drillPen(s) })));
+    if (free > 1) {
+      const top = vp.pool.slice().sort((a, b) => vp.weight(b) - vp.weight(a)).slice(0, 30);
+      top.forEach(a => top.forEach(b => {
+        if (a === b || C.drillKey(a.fingerprint) === C.drillKey(b.fingerprint)) return;
+        vajeAlts.push({ sets: [a, b], m: a.meters + b.meters, pen: 5 + drillPen(a) + drillPen(b, a) });
+      }));
+    }
+    let best = null;
+    finAlts.forEach(fin => zakAlts.forEach(z => vajeAlts.forEach(v => {
+      const total = base + fin + z.m + v.m;
+      let score = total < lv.meters_min ? 100 + (lv.meters_min - total) / 10 : total > lv.meters_max ? 100 + (total - lv.meters_max) / 10 : 0;
+      score += Math.abs(total - mid) / 100;
+      score += (fin !== finM ? 1 : 0) + (z.keep ? 0 : 1.5) + v.pen;
+      if (z.set) score -= recent(zp.weight, z.set);
+      score += Math.random() * 0.3;
+      if (!best || score < best.score) best = { score, total, fin, z, v };
+    })));
+    if (!best || (best.fin === finM && best.z.keep && !best.v.sets.length)) return null;
+    const done = [];
+    if (best.fin !== finM) { card.items[finIdx] = Object.assign({}, card.items[finIdx], { text: `${best.fin} RAZP` }); done.push(`zaključno razplavanje ${best.fin} m`); }
+    if (!best.z.keep) {
+      if (best.z.set) {
+        const it = itemFrom(card, 'zakljucek', best.z.set, false);
+        if (zakIdx >= 0) card.items[zakIdx] = it; else card.items.push(it);
+        done.push(`zaključek ${best.z.set.text.replace(/\n/g, ' | ')}`);
+      } else { card.items.splice(zakIdx, 1); done.push('brez zaključka'); }
+    }
+    best.v.sets.forEach(s => { card.items.push(itemFrom(card, 'vaje', s, false)); done.push(`vaje ${s.text.replace(/\n/g, ' | ')}`); });
+    card.items = C.arrangeOrder(card.items, card.order_variant);
+    if (best.v.sets.length) {
+      // Dodane vaje na pravo mesto: iste tehnike skupaj, noge pred vajami.
+      const pos = card.items.map((it, j) => (it.phase === 'vaje' ? j : -1)).filter(j => j >= 0);
+      C.orderDrills(pos.map(j => card.items[j])).forEach((it, k) => { card.items[pos[k]] = it; });
+    }
+    return { done, total: best.total };
+  }
+  function fitLengthWithNote(card) {
+    const r = fitLength(card);
+    if (!r) return;
+    const { lv } = cardTotals(card);
+    const ok = r.total >= lv.meters_min && r.total <= lv.meters_max;
+    banner(`Dolžina treninga ${r.total} m${ok ? '' : ` (cilj ${lv.meters_min}–${lv.meters_max} m)`}: ${r.done.join(', ')}.`, !ok);
   }
 
   async function approveNew(card, it, key) {

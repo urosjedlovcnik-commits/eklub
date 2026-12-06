@@ -39,7 +39,8 @@ Različica »glavna takoj« (ogrevalna → glavna → 50 RAZP → vaje) je mogo�
 - Cela serija druge tehnike med dvema serijama iste tehnike **je dovoljena** (npr. kravl, delfin, kravl). Raje pa naj bodo iste tehnike skupaj.
 - Znotraj tehnike: najprej noge, nato vaje, nato cela tehnika.
 - Nivo C: če so noge neke tehnike, morajo biti tudi vaje za isto tehniko.
-- Ista vaja se ne ponovi 21 dni, ne glede na število ponovitev.
+- Ista vaja se ne ponovi **28 dni (4 tedne)**, ne glede na število ponovitev. Velja za vse termine nivoja (pon, sre, čet), ker plavalci hodijo na različne termine ali nadomeščajo.
+- **A in B: če je ena serija vaj po 25, je naslednja po 50** (in obratno). Po 25 so tehnično zahtevnejše vaje, po 50 lažje. Dolžine 75 in 100 štejejo k daljšim. Pri C to ne velja.
 - 6x50, 8x50 in 10x50 vaj so redkost; raje 10x25, 12x25, 8x25, 6x25, 4x50.
 - Vaje po strani (BOK, SUPERMAN, RV 90°) potrebujejo sodo število dolžin.
 - **Apneistične vaje** (plavanje pod vodo: `10m PV`, `DN PV`, `POD VODO`, `ČIM DLJE POD VODO`, `PPV`, `NPV`, `DN 360`, `ZADNJIH 7 DN`, in brez dihanja `BD`, `KBD`): v istem tednu **ne ob ponedeljku in četrtku hkrati**, le na enega od teh dni (večina plavalcev hodi samo ta dva dneva).
@@ -51,6 +52,10 @@ Različica »glavna takoj« (ogrevalna → glavna → 50 RAZP → vaje) je mogo�
 - `V ML PR` je vedno z malimi lopatkami. `PL` se piše pred HN/HV/KN.
 - **Vaje se skoraj vedno (~100 %) plavajo s plavutkami: zapiši `PL`.** Izjeme: prsne vaje in noge (P, PN, PD, PPV, GERMANJA), sculling/POPAJ, male lopatke (`V ML PR`) in kadar je izrecno napisano `BREZ`.
 - Pri novih vajah iz šifranta upoštevaj razdaljo in plavutke (oprema PL / BREZ PL).
+
+## Ogrevalna serija
+
+- Ista ogrevalna serija se ne ponovi **28 dni (4 tedne)**, v nobenem terminu nivoja.
 
 ## Razplavanje
 
@@ -70,6 +75,12 @@ Različica »glavna takoj« (ogrevalna → glavna → 50 RAZP → vaje) je mogo�
 - **Pred glavno vsaj 3 serije vaj.** Če sta ogrevalna in glavna obe cela tehnika, dodaj serijo vaj.
 - Obratov še ne znajo dobro; PODVODNI (prsni) se učijo.
 
+## Dolžina pri zamenjavi
+
+- Ko trener zamenja glavno serijo (↻ ali ★), mora biti nova serija primerne dolžine, da je trening v ciljnih metrih in glavna še vedno nosi trening.
+- **Prvi pristop:** če v knjižnici ni glavne primerne dolžine, predlagaj novo, inovativno glavno serijo (★) točno potrebne dolžine. Pri A in B največ okrog 1250 m, pri C največ okrog 350 m.
+- Šele če tudi to ne gre (npr. bi morala biti glavna predolga), se trening samodejno dopolni: zaključno razplavanje 50/100, zaključek iz knjižnice ali ena do dve seriji vaj (po pravilih zgoraj). Kaj je bilo dodano, pove sporočilo na vrhu strani.
+
 ## Skupni trening A+B
 
 Enkrat v koledarskem mesecu ob četrtku, vsaj 3 tedne po prejšnjem. A in B plavata isto, glavna je samo iz 50 m dolžin, brez ciljnih časov. **Trening je malo krajši: 2000–2200 m**, zato je glavna največ okrog 1000 m.
@@ -79,9 +90,10 @@ Enkrat v koledarskem mesecu ob četrtku, vsaj 3 tedne po prejšnjem. A in B plav
 1. Metri v razponu, razmerje vaje : glavna ustreza nivoju. A praviloma dve seriji vaj.
 2. V vaje ene tehnike se v isti seriji ne vriva vaja druge tehnike.
 3. C: vsaj 3 serije vaj pred glavno; noge imajo vaje iste tehnike.
-4. Ponovitve: glavna 60 dni, vaja 21 dni, ORKA/BIONDI 28 dni.
-5. Max: skupaj do 150 m, razen če je šprinterski; v kosu do 100 m.
-6. Sodo število dolžin pri vajah po strani.
+4. Ponovitve: glavna 60 dni, vaja 28 dni, ogrevalna 28 dni, ORKA/BIONDI 28 dni.
+5. A in B: serije vaj se menjajo po 25 in po 50.
+6. Max: skupaj do 150 m, razen če je šprinterski; v kosu do 100 m.
+7. Sodo število dolžin pri vajah po strani.
 
 ## Ocene in zgledi
 
@@ -90,7 +102,7 @@ Ocena **8 ali več = zgled**. Če je označen vidik, je zgled samo ta del, sicer
 
 - Pred sestavljanjem novega treninga preberi zglede za isti nivo in opombe: `select date, levels, rating, liked_phases, rating_note from trainings where rating >= 8 order by rating desc, date desc`, serije so v `training_items`.
 - Glavna za A naj bo v večini primerov do 1100 m, občasno (približno vsaka deseta) je lahko tudi daljša. Daljše zglede po zgradbi posnemaj le redko.
-- Zgled posnemaj po zgradbi, ne prepisuj ga: pravili 60 in 21 dni veljata tudi zanj.
+- Zgled posnemaj po zgradbi, ne prepisuj ga: pravila 60 in 28 dni veljajo tudi zanj.
 - Nizke ocene z opombo preberi kot odziv in jih po pogovoru s trenerjem vpiši v dnevnik.
 
 ## Dnevnik odzivov
@@ -105,6 +117,10 @@ Ocena **8 ali več = zgled**. Če je označen vidik, je zgled samo ta del, sicer
 | 28. 11. 2026 | vsi | Pri razplavanju ★ ni potrebna. Pri vajah skoraj 100 % uporabljajo plavutke. | Razplavanje samo `N RAZP`; vaje s `PL` razen prsnih in sculling. |
 | 28. 11. 2026 | teden 30. 11.–3. 12. | Dvakrat v tednu salto; skoraj vsak dan plavanje pod vodo. Pod vodo so apneistične vaje: ne oba dneva pon in čet v istem tednu (popravek: lahko na enega), v treningu ne dvakrat ista (razen zgled iz preteklosti). | Pravila v poglavju Vaje. |
 | 28. 11. 2026 | A+B skupni | Skupni trening A in B je malo krajši. | 2000–2200 m. |
+| 6. 12. 2026 | A, B | Če je ena serija vaj po 25, naj bo druga po 50. Po 50 lažje vaje, po 25 tehnično zahtevnejše. | Menjava 25/50 v generatorju; težavnost vaj trener še označi (seznam `Vaje_tezavnost.xlsx`). |
+| 6. 12. 2026 | vsi | Po zamenjavi glavne serije je bil trening prekratek (1650 m namesto 2200–2500 m). | Pri zamenjavi primerna dolžina in samodejna dopolnitev. |
+| 6. 12. 2026 | vsi | Če glavna iz knjižnice ne pride na dolžino, naj bo prvi pristop nova inovativna glavna serija, šele nato ostalo. | ★ glavna potrebne dolžine pred dopolnjevanjem. |
+| 6. 12. 2026 | vsi | Vaje in ogrevalne naj se ne ponovijo vsaj 4 tedne, v vseh terminih (plavalci nadomeščajo in hodijo na različne termine). | Vaja in ogrevalna 28 dni. |
 
 ## Kaj upošteva generator
 
@@ -117,3 +133,7 @@ Ocena **8 ali več = zgled**. Če je označen vidik, je zgled samo ta del, sicer
 | Apneistične vaje (ne pon in čet v istem tednu, ne dvakrat ista), salto enkrat na teden | da |
 | Skupni trening, plavutke novih vaj; vaje s PL (nove dobijo PL, brez PL v knjižnici redko) | da |
 | Zgradba glavne, ki je bila všeč (`EXAMPLE_MAINS`, `likeMain`), in zgledi z oceno 8+ (`exampleSets`) | da |
+| A in B: menjava serij vaj po 25 in po 50 (`drillDistance`, `sameDistancePairs`; tudi pri ↻ in ★) | da |
+| Težje vaje po 25, lažje po 50 | ne (čaka na trenerjevo oznako težavnosti) |
+| Vaja in ogrevalna 28 dni (`vaje_repeat_days`, `ogrevalna_repeat_days`) | da |
+| Zamenjava glavne: primerna dolžina, nato nova ★ glavna potrebne dolžine (`mainNeed`, `suggestNewSet` z `meters`), šele nato samodejna dopolnitev (`fitLength`) | da |
