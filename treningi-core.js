@@ -33,6 +33,8 @@
     vaje_repeat_days: 28,
     // Posamezna vaja znotraj serije (npr. KBD, KN BOK, K RRU PESTI) se ne ponovi 3 tedne, v nobeni fazi in v nobenem terminu nivoja.
     vaje_part_repeat_days: 21,
+    // Blokirana serija vaj lahko dobi drugo vajo iste tehnike, ki je bila že na takem mestu; različice dobijo približno ta delež izbire.
+    vaje_swap_share: 0.25,
     // Ogrevalna: ista serija se ne ponovi 4 tedne, v nobenem terminu nivoja (plavalci hodijo na različne termine).
     ogrevalna_repeat_days: 28,
     // Pogostost formatov pri vajah (privzeto 1): 6x50 je redkost, 10x25 in podobno pogosteje.
@@ -717,6 +719,123 @@
         !recentParts(s.text, history, level, date, settings).length;
     });
   }
+  // ---------- Zamenjava vaje v podobni seriji ----------
+  /**
+   * Mesta za vajo v enovrstični seriji vaj: "8x25 PL HV RRU 90°" -> eno mesto po 25 m,
+   * "10x25 PL ↑KN BOK ↓SCULLING KN" -> dve mesti po 25 m. Zapleteni zapisi (1x/1x, /, +, @, oklepaji) nimajo mest.
+   */
+  function drillSlots(text) {
+    const t = cleanQuotes(String(text || '')).trim().replace(/\s+/g, ' ');
+    if (!t || /\n/.test(String(text || '').trim())) return null;
+    const m = t.match(/^(\d+\s*[xX]\s*(25|50))\s+((?:BREZ PL|PL) )?(.+)$/i);
+    if (!m) return null;
+    const rest = m[4];
+    if (/[()@\/+!]|(^|\s)\d+\s*[xX]/.test(rest)) return null;
+    const head = m[1] + ' ' + (m[3] || '');
+    let pieces;
+    if (/[↑↓]/.test(rest)) {
+      if (!/^[↑↓]/.test(rest)) return null;
+      pieces = (rest.match(/[↑↓][^↑↓]+/g) || []).map(x => ({ arrow: x[0], text: x.slice(1).trim() }));
+      if (pieces.length !== 2 || pieces.some(p => !p.text)) return null;
+    } else pieces = [{ arrow: '', text: rest.trim() }];
+    const len = pieces.length > 1 ? 25 : +m[2];
+    return { head, len, pieces, equip: m[3] ? m[3].trim().toUpperCase() : '' };
+  }
+  const joinSlots = (sl, pieces) => sl.head + pieces.map(p => (p.arrow ? p.arrow + p.text : p.text)).join(' ');
+  /** Vrsta mesta: tehnika, dolžina, same noge ali vaja, s plavutkami ali brez. Null, če kos ni ena sama vaja ene tehnike. */
+  function slotKind(piece, len, equip) {
+    const parts = drillParts(piece);
+    if (parts.length !== 1) return null;
+    const st = drillStrokes(piece);
+    if (st.size !== 1) return null;
+    const u = strokeUse(piece);
+    const legs = u.drills.size === 0 && u.legs.size > 0;
+    return { part: parts[0], key: [Array.from(st)[0], len, legs ? 'N' : 'V', finsExempt(piece) ? 'B' : 'PL', equip || '-', isApnea(piece) ? 'A' : ''].join('|') };
+  }
+  // Kazalo: vrsta mesta -> vaje, ki so bile na takem mestu že uporabljene (knjižnica in zgodovina nivoja).
+  const slotIndexCache = new WeakMap();
+  function slotIndex(library, history, level) {
+    const hKey = history || [];
+    let byLib = slotIndexCache.get(hKey);
+    if (!byLib) { byLib = new WeakMap(); slotIndexCache.set(hKey, byLib); }
+    const lKey = library || [];
+    let byLevel = byLib.get(lKey);
+    if (!byLevel) { byLevel = new Map(); byLib.set(lKey, byLevel); }
+    if (byLevel.has(level)) return byLevel.get(level);
+    const idx = new Map();
+    const add = (text, from) => {
+      const sl = drillSlots(text);
+      if (!sl) return;
+      sl.pieces.forEach(p => {
+        const k = slotKind(p.text, sl.len, sl.equip);
+        if (!k) return;
+        if (!idx.has(k.key)) idx.set(k.key, new Map());
+        const m = idx.get(k.key);
+        if (!m.has(k.part)) m.set(k.part, { text: p.text.toUpperCase(), from: String(from).toUpperCase() });
+      });
+    };
+    (library || []).forEach(s => { if (s.phase === 'vaje' && s.active !== false && (s.levels || []).includes(level)) add(s.text, s.text); });
+    (history || []).forEach(h => { if (h.phase === 'vaje' && h.level === level) add(h.fingerprint, h.fingerprint); });
+    byLevel.set(level, idx);
+    return idx;
+  }
+  /**
+   * Različice serij, ki so zaradi pravil o ponavljanju blokirane: vaja (ali blokirana vaja) se zamenja z drugo vajo
+   * iste tehnike, ki je bila že uporabljena na enakem mestu (enaka dolžina, noge/vaja, plavutke).
+   * Različica mora sama izpolniti vsa pravila. opts: { library, history, level, date, settings, rng, perSet, noApnea, noSalto, exclude }
+   */
+  function swapVariants(sets, opts) {
+    const settings = Object.assign({}, DEFAULT_SETTINGS, opts.settings || {});
+    const { history, level, date } = opts;
+    const rng = opts.rng || Math.random;
+    const perSet = opts.perSet || 2;
+    const idx = slotIndex(opts.library, history, level);
+    const known = new Set((opts.library || []).filter(s => s.phase === 'vaje').map(s => drillKey(s.fingerprint || fingerprint(s.text))));
+    (opts.exclude || []).forEach(f => known.add(drillKey(f)));
+    const out = [], seen = new Set();
+    (sets || []).forEach(s => {
+      const sl = drillSlots(s.text);
+      if (!sl) return;
+      const kinds = sl.pieces.map(p => slotKind(p.text, sl.len, sl.equip));
+      const recent = new Set(recentParts(s.text, history, level, date, settings).map(r => r.part));
+      // Zamenja se blokirana vaja; če je blokirana cela serija (4 tedni), katerakoli.
+      let targets = kinds.map((k, i) => (k && recent.has(k.part) ? i : -1)).filter(i => i >= 0);
+      if (recent.size && targets.length !== recent.size) return;
+      if (!recent.size) targets = kinds.map((k, i) => (k ? i : -1)).filter(i => i >= 0);
+      if (targets.length !== 1 && recent.size) return;
+      const cands = [];
+      targets.forEach(i => {
+        const m = idx.get(kinds[i].key);
+        if (!m) return;
+        const other = sl.pieces.filter((p, j) => j !== i).map(p => drillParts(p.text)[0]);
+        m.forEach((c, part) => {
+          if (part === kinds[i].part || other.includes(part)) return;
+          const pieces = sl.pieces.map((p, j) => (j === i ? { arrow: p.arrow, text: c.text } : p));
+          cands.push({ text: joinSlots(sl, pieces), from: sl.pieces[i].text, to: c.text, example: c.from });
+        });
+      });
+      for (let i = cands.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); const t = cands[i]; cands[i] = cands[j]; cands[j] = t; }
+      let n = 0;
+      for (const c of cands) {
+        if (n >= perSet) break;
+        const fp = fingerprint(c.text), dk = drillKey(fp);
+        if (known.has(dk) || seen.has(dk)) continue;
+        const d = lastDrillDays(history, fp, level, date);
+        if (d !== null && d < settings.vaje_repeat_days) continue;
+        if (recentParts(c.text, history, level, date, settings).length || exclusiveTooSoon(c.text, history, level, date, settings)) continue;
+        if (unevenSides(c.text) || badCycle(c.text) || invalidDrill(c.text, settings) || overMaxDistance(c.text, settings)) continue;
+        if ((opts.noApnea && isApnea(c.text)) || (opts.noSalto && isWeeklyOnce(c.text, settings))) continue;
+        seen.add(dk);
+        n++;
+        out.push(Object.assign({}, s, {
+          id: undefined, text: c.text, fingerprint: fp, source: 'nova', isNew: true, set_id: null,
+          swapFrom: s.text, swapNote: `zamenjana vaja: ${c.from} → ${c.to} (kot v ${c.example.replace(/\n/g, ' | ')})`
+        }));
+      }
+    });
+    return out;
+  }
+
   function drillWeight(set, history, level, date, settings) {
     const d = lastDrillDays(history, set.fingerprint, level, date);
     const w = (settings.vaje_format_weights || {})[setFormat(set.text)];
@@ -1399,6 +1518,9 @@
     }
     const allDrills = byPhase('vaje');
     let vaje = availableDrills(allDrills, history, lk, date, settings);
+    // Blokirane serije z drugo vajo iste tehnike, ki je bila že uporabljena na takem mestu (★, čakajo na pregled).
+    const swapped = swapVariants(allDrills.filter(v => !vaje.includes(v)), { library: opts.library, history, level: lk, date, settings, rng, noApnea, noSalto });
+    vaje = vaje.concat(swapped);
     if (vaje.length < 4 && allDrills.length) {
       notes.push('Premalo vaj, ki ne bi bile uporabljene v zadnjih ' + settings.vaje_repeat_days + ' dneh; dodaj nove v knjižnico.');
       vaje = allDrills.filter(v => !exclusiveTooSoon(v.text, history, lk, date, settings));
@@ -1415,7 +1537,15 @@
       return splitMemo.get(k);
     };
     // Vaje brez plavutk (razen prsnih ipd.) so v zvezku izjema.
-    const vajeWeight = memo(v => drillWeight(v, history, lk, date, settings) * exBoost(v) * (needsFins(v.text) ? 0.2 : 1));
+    const rawVajeWeight = v => drillWeight(v, history, lk, date, settings) * exBoost(v) * (needsFins(v.text) ? 0.2 : 1);
+    // Različice z zamenjano vajo skupaj dobijo približno vaje_swap_share izbire (več, če iz knjižnice ni dovolj serij).
+    const swapFactor = (() => {
+      const sw = vaje.filter(v => v.swapFrom), libV = vaje.filter(v => !v.swapFrom);
+      if (!sw.length || libV.length < 4) return 1;
+      const share = settings.vaje_swap_share, a = libV.reduce((x, v) => x + rawVajeWeight(v), 0), b = sw.reduce((x, v) => x + rawVajeWeight(v), 0);
+      return Math.min(1, share * a / ((1 - share) * b));
+    })();
+    const vajeWeight = memo(v => rawVajeWeight(v) * (v.swapFrom ? swapFactor : 1));
     const recentN = memo(s => recentParts(s.text, history, lk, date, settings).length);
     const maxM = memo(x => x ? maxMeters(x.text) : 0);
     const warmDays = memo(w => lastUseDays(history, w.fingerprint, lk, 'ogrevalna', date));
@@ -1536,7 +1666,7 @@
 
     const mk = (phase, set, text) => {
       const t = text || (phase === 'glavna' ? (joint ? stripTargets(set.text) : addTargets(set.text, lk, settings)) : set.text);
-      return { phase, text: t, set_id: set && set.source === 'db' ? set.id : null, source: set ? set.source : 'fiksno', main_type: set ? set.main_type : null, isNew: !!(set && set.isNew) };
+      return { phase, text: t, set_id: set && set.source === 'db' ? set.id : null, source: set ? set.source : 'fiksno', main_type: set ? set.main_type : null, isNew: !!(set && set.isNew), newNote: set && set.swapNote ? set.swapNote : undefined };
     };
     const items = { warm: [], vaje: [], main: [], zak: [] };
     if (best && best.warm) items.warm.push(mk('ogrevalna', best.warm));
@@ -1603,6 +1733,6 @@
     buildDict, parseLine, parseText, toStructure, normalizeText, fingerprint, stripTargets, addTargets, bVariant,
     estimateMinutes, parseTime, formatTime, libraryFromTrainings, generateTraining, arrangeOrder,
     weekSlots, historyFromTraining, historyLevel, lastUseDays, lastDrillDays, drillKey, setFormat, drillDistance, sameDistancePairs,
-    availableDrills, drillWeight, suggestNewSet, onlyFifties, jointStatus, jointLevel, apneaKinds, isApnea, apneaRepeat, apneaPairUsed, weeklyOnceUsed, weekRuleIssues, invalidDrill, needsFins, withFins, needsFins, withFins, lineRole, likeStructure, likeMain, exampleSets, EXAMPLE_MAINS, drillStrokes, splitStrokes, orderDrills, exclusiveConflict, exclusiveTooSoon, lastExclusiveDays, tidyText, unevenSides, badCycle, explainText, drillParts, recentParts, sharedParts, strokeUse, legsWithoutDrills, maxMeters, longestMaxLine, overMaxDistance, isSprintTexts, isSprintMain, addDays, daysBetween, weekday, mulberry32
+    availableDrills, drillWeight, suggestNewSet, onlyFifties, jointStatus, jointLevel, apneaKinds, isApnea, apneaRepeat, apneaPairUsed, weeklyOnceUsed, weekRuleIssues, invalidDrill, needsFins, withFins, needsFins, withFins, lineRole, likeStructure, likeMain, exampleSets, EXAMPLE_MAINS, drillStrokes, splitStrokes, orderDrills, exclusiveConflict, exclusiveTooSoon, lastExclusiveDays, tidyText, unevenSides, badCycle, explainText, drillParts, recentParts, sharedParts, drillSlots, swapVariants,strokeUse, legsWithoutDrills, maxMeters, longestMaxLine, overMaxDistance, isSprintTexts, isSprintMain, addDays, daysBetween, weekday, mulberry32
   };
 });

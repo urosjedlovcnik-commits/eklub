@@ -674,7 +674,12 @@
     }
     if (phase === 'vaje') {
       const keys = new Set(card.items.filter((i, j) => i.phase === 'vaje' && j !== idx).map(i => C.drillKey(C.fingerprint(i.text))));
-      pool = C.availableDrills(pool, hist, lk, card.slot.date, S.settings).filter(s => !keys.has(C.drillKey(s.fingerprint)));
+      const base = pool;
+      pool = C.availableDrills(base, hist, lk, card.slot.date, S.settings).filter(s => !keys.has(C.drillKey(s.fingerprint)));
+      // Blokirane serije z drugo vajo iste tehnike, ki je bila že uporabljena na takem mestu (★, čakajo na pregled).
+      const swapped = C.swapVariants(base.filter(s => !pool.includes(s)), { library: S.library, history: hist, level: lk, date: card.slot.date, settings: S.settings, noApnea, noSalto: !!saltoUsed, exclude: Array.from(used) })
+        .filter(s => !keys.has(C.drillKey(s.fingerprint)) && !C.exclusiveConflict(s.text, others, S.settings) && !(C.isApnea(s.text) && C.apneaRepeat(others.concat(s.text), hist, lk)));
+      pool = pool.concat(swapped);
       // A in B: po 25 naj sledi serija po 50 in obratno (če je takšna na voljo).
       const want = wantDrillDistance(card, idx);
       if (want) { const alt = pool.filter(s => C.drillDistance(s.text) === want); if (alt.length) pool = alt; }
@@ -690,7 +695,9 @@
       if (ok.length) pool = ok;
     }
     const last = s => C.lastUseDays(hist, s.fingerprint, lk, s.phase, card.slot.date);
-    const weight = s => { if (phase === 'vaje') return C.drillWeight(s, hist, lk, card.slot.date, S.settings); const d = last(s); return d === null ? 40 : Math.min(d, 60) + 1; };
+    // Različice z zamenjano vajo imajo manjšo težo kot serije iz knjižnice (razen če drugih ni dovolj).
+    const nLib = pool.filter(s => !s.swapFrom).length;
+    const weight = s => { if (phase === 'vaje') return C.drillWeight(s, hist, lk, card.slot.date, S.settings) * (s.swapFrom && nLib >= 4 ? 0.3 : 1); const d = last(s); return d === null ? 40 : Math.min(d, 60) + 1; };
     return { pool, weight, last };
   }
   function weightedRandom(pool, weight) {
@@ -702,8 +709,10 @@
   /** Vrstica kartice iz serije knjižnice ali nove serije (ciljni časi in različica B kot pri predlogu). */
   function itemFrom(card, phase, set, isNew) {
     const lk = levelKey(card.slot.levels);
+    // Serija z zamenjano vajo je nova (★) in nosi opis zamenjave.
+    if (set.swapFrom) isNew = true;
     const text = phase !== 'glavna' ? set.text : card.joint ? C.stripTargets(set.text) : C.addTargets(set.text, lk, S.settings);
-    const next = isNew ? { phase, text, set_id: null, source: 'nova', isNew: true, main_type: set.main_type }
+    const next = isNew ? { phase, text, set_id: null, source: 'nova', isNew: true, main_type: set.main_type, newNote: set.swapNote || undefined }
       : { phase, text, set_id: set.source === 'db' ? set.id : null, source: set.source, main_type: set.main_type };
     if (withB(card, next)) { const b = C.bVariant(text, S.settings); next.variantB = b.text; next.variantBNote = b.note; }
     return next;
@@ -1009,7 +1018,7 @@
         const rows = sorted.filter(x => !t || x.text.toUpperCase().includes(t)).slice(0, 12);
         list.innerHTML = rows.map((x, n) => {
           const d = last(x);
-          return `<button class="tr-pick-row" data-i="${n}"><span>${esc(x.text.replace(/\n/g, ' | '))}</span><span class="tr-sub">${x.meters} m · ${d === null ? 'še ni bila uporabljena' : 'pred ' + d + ' dnevi'}</span></button>`;
+          return `<button class="tr-pick-row" data-i="${n}"><span>${esc(x.text.replace(/\n/g, ' | '))}</span><span class="tr-sub">${x.meters} m · ${x.swapFrom ? '★ ' + esc(x.swapNote) : d === null ? 'še ni bila uporabljena' : 'pred ' + d + ' dnevi'}</span></button>`;
         }).join('') || `<p class="tr-sub">${pool.length ? 'Ni zadetkov.' : 'V knjižnici ni primerne serije za to fazo (pravila o ponavljanju). Izberi ★ ali prazno vrstico.'}</p>`;
         list.querySelectorAll('[data-i]').forEach(b => b.addEventListener('click', () => add(itemFrom(card, phase, rows[+b.dataset.i], false))));
       };
