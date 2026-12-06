@@ -40,6 +40,8 @@ Različica »glavna takoj« (ogrevalna → glavna → 50 RAZP → vaje) je mogo�
 - Znotraj tehnike: najprej noge, nato vaje, nato cela tehnika.
 - Nivo C: če so noge neke tehnike, morajo biti tudi vaje za isto tehniko.
 - Ista vaja se ne ponovi **28 dni (4 tedne)**, ne glede na število ponovitev. Velja za vse termine nivoja (pon, sre, čet), ker plavalci hodijo na različne termine ali nadomeščajo.
+- **Posamezna vaja znotraj serije se ne ponovi vsaj 21 dni (3 tedne)**, v nobeni fazi (vaje, ogrevalna, glavna, zaključek) in v nobenem terminu nivoja. Primeri: `KBD` (tudi kot vrstica `4x25 1x KBD 1x MAX` v glavni ali `6x25 KBD` v zaključku), `SHARK 1`, `H RRU 90°`, `KN BOK`. Ista vaja tudi ne dvakrat v istem treningu. Cela tehnika (`K CT`), same noge (`KN`) in razplavanje niso vaje.
+- Če je serija vaj blokirana (cela serija 28 dni ali posamezna vaja 21 dni), se lahko v njej blokirana vaja zamenja z **drugo vajo iste tehnike, ki je bila že uporabljena na enakem mestu v podobni seriji**: enaka dolžina kosa (25 ali 50), noge ali vaja, enaki rekviziti (PL), apneistična samo z apneistično. Npr. `8x25 PL SHARK 1` -> `8x25 PL VATERPOLO` (kot v `8x25 PL ↑VATERPOLO ↓K CT`). Takšna serija je ★ in čaka na pregled.
 - **A in B: če je ena serija vaj po 25, je naslednja po 50** (in obratno). Po 25 so tehnično zahtevnejše vaje, po 50 lažje. Dolžine 75 in 100 štejejo k daljšim. Pri C to ne velja.
 - 6x50, 8x50 in 10x50 vaj so redkost; raje 10x25, 12x25, 8x25, 6x25, 4x50.
 - Vaje po strani (BOK, SUPERMAN, RV 90°) potrebujejo sodo število dolžin.
@@ -91,7 +93,7 @@ Enkrat v koledarskem mesecu ob četrtku, vsaj 3 tedne po prejšnjem. A in B plav
 1. Metri v razponu, razmerje vaje : glavna ustreza nivoju. A praviloma dve seriji vaj.
 2. V vaje ene tehnike se v isti seriji ne vriva vaja druge tehnike.
 3. C: vsaj 3 serije vaj pred glavno; noge imajo vaje iste tehnike.
-4. Ponovitve: glavna 60 dni, vaja 28 dni, ogrevalna 28 dni, ORKA/BIONDI 28 dni.
+4. Ponovitve: glavna 60 dni, vaja 28 dni, ogrevalna 28 dni, ORKA/BIONDI 28 dni, posamezna vaja 21 dni (v vseh fazah).
 5. A in B: serije vaj se menjajo po 25 in po 50.
 6. Max: skupaj do 150 m, razen če je šprinterski; v kosu do 100 m.
 7. Sodo število dolžin pri vajah po strani; `VB1T` samo 4x, 8x …
@@ -123,6 +125,7 @@ Ocena **8 ali več = zgled**. Če je označen vidik, je zgled samo ta del, sicer
 | 6. 12. 2026 | vsi | Če glavna iz knjižnice ne pride na dolžino, naj bo prvi pristop nova inovativna glavna serija, šele nato ostalo. | ★ glavna potrebne dolžine pred dopolnjevanjem. |
 | 6. 12. 2026 | vsi | Vaje in ogrevalne naj se ne ponovijo vsaj 4 tedne, v vseh terminih (plavalci nadomeščajo in hodijo na različne termine). | Vaja in ogrevalna 28 dni. |
 | 6. 12. 2026 | A, B | `6x75 M VB1T` ni mogoča, mora biti 4x ali 8x. | VB1T: ponovitve deljive s 4 (`badCycle`). |
+| 6. 12. 2026 | vsi | Tudi posamezna vaja v sklopu serije se ne sme ponoviti vsaj 3 tedne (npr. KBD, SHARK 1, H RRU 90°). | Posamezna vaja 21 dni, v vseh fazah in terminih (`drillParts`, `recentParts`). |
 
 ## Kaj upošteva generator
 
@@ -140,3 +143,5 @@ Ocena **8 ali več = zgled**. Če je označen vidik, je zgled samo ta del, sicer
 | Vaja in ogrevalna 28 dni (`vaje_repeat_days`, `ogrevalna_repeat_days`) | da |
 | Zamenjava glavne: primerna dolžina, nato nova ★ glavna potrebne dolžine (`mainNeed`, `suggestNewSet` z `meters`), šele nato samodejna dopolnitev (`fitLength`) | da |
 | VB1T samo 4x, 8x … (`badCycle`; knjižnica, zamenjava, nove ★, opozorilo pri seriji) | da |
+| Posamezna vaja 21 dni in ne dvakrat v treningu (`drillParts`, `recentParts`, `sharedParts`; generator, ↻, ★, opozorilo) | da |
+| Zamenjava blokirane vaje z vajo iste tehnike z enakega mesta (`swapVariants`; generator ~25 % izbire, ↻, izbirnik) | da |
