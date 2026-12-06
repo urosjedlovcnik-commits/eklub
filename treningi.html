@@ -46,6 +46,8 @@
   .tr-drill label{font-size:13px;font-weight:600;display:block;margin-top:6px}
   .tr-drill iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:10px;margin-top:8px}
   .tr-drill .tr-btns{margin-top:10px}
+  .tr-sugg h3{font-size:15px;margin:14px 0 6px}
+  .tr-sugg .tr-drill pre{white-space:pre-wrap;margin:6px 0;font-size:14px}
   .tr-badge.predlog{background:#f3e8ff;color:#6b21a8}
   .tr-item{border-top:1px solid #f1f5f9;padding:8px 0}
   .tr-item.glavna{background:#f8fafc;border-radius:10px;padding:8px;border:1px solid #e2e8f0;margin:6px 0}
@@ -121,7 +123,7 @@
     <div class="tr-tabs" role="tablist">
       <button class="tr-tab active" data-tab="sestavi">Sestavi</button>
       <button class="tr-tab" data-tab="shranjeni">Shranjeni</button>
-      <button class="tr-tab" data-tab="knjiznica">Knjižnica</button>
+      <button class="tr-tab" data-tab="knjiznica">Knjižnica <span class="tr-count" id="setSuggCount" hidden></span></button>
       <button class="tr-tab" data-tab="sifrant">Šifrant</button>
       <button class="tr-tab" data-tab="predlogi">Predlogi vaj <span class="tr-count" id="drillCount" hidden></span></button>
     </div>
@@ -165,8 +167,13 @@
         </div>
         <textarea id="newSetText" rows="3" placeholder="npr. 4x100 KVL @2'&#10;4x50 K 3+1 @1'"></textarea>
         <div class="tr-preview" id="newSetPreview"></div>
-        <button class="btn ok" id="newSetSave" style="margin-top:8px">Shrani v knjižnico</button>
+        <div class="tr-sub" id="newSetOrigin" hidden></div>
+        <div class="tr-btns" style="margin-top:8px">
+          <button class="btn ok" id="newSetSave">Shrani v knjižnico</button>
+          <button class="btn" id="newSetSuggest" title="Nova serija za izbrano fazo in nivo, ki je še ni v knjižnici">★ Predlagaj novo</button>
+        </div>
       </div>
+      <div id="setSuggView"></div>
       <div class="tr-toolbar">
         <select id="libPhase"></select>
         <select id="libLevel"><option value="">Vsi nivoji</option><option>A</option><option>B</option><option>C</option></select>

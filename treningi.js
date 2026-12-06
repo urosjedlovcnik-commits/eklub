@@ -98,17 +98,20 @@
   async function loadAll() {
     const tid = S.trainer.id;
     const zvezek = S.zvezek ? null : fetchZvezek();
-    const [codesR, setR, termsR, setsR, trR, drR] = await Promise.all([
+    const [codesR, setR, termsR, setsR, trR, drR, ssR] = await Promise.all([
       sb.from('training_codes').select('*').eq('active', true).order('category').order('code'),
       sb.from('training_settings').select('settings').eq('trainer_id', tid).maybeSingle(),
       auth.ownTermIds.size ? sb.from('terms').select('*').in('id', Array.from(auth.ownTermIds)) : Promise.resolve({ data: [] }),
       allRows(() => sb.from('training_sets').select('id, phase, main_type, levels, text, meters, fingerprint, source, active').eq('trainer_id', tid).eq('active', true).order('id')),
       allRows(() => sb.from('trainings').select('id, term_id, date, levels, status, order_variant, total_meters, notes, rating, liked_phases, rating_note, training_items(id, position, phase, set_id, text, meters, fingerprint, level_variants, notes)').eq('trainer_id', tid).order('date', { ascending: false }).order('id')),
-      sb.from('training_drill_suggestions').select('*').eq('trainer_id', tid).eq('status', 'predlog').order('created_at')
+      sb.from('training_drill_suggestions').select('*').eq('trainer_id', tid).eq('status', 'predlog').order('created_at'),
+      sb.from('training_set_suggestions').select('*').eq('trainer_id', tid).eq('status', 'predlog').order('created_at')
     ]);
     // Brez predlogov stran deluje naprej.
     if (drR.error) console.warn('Predlogi vaj niso na voljo:', drR.error.message);
     S.drillSuggestions = drR.data || [];
+    if (ssR.error) console.warn('Predlogi serij niso na voljo:', ssR.error.message);
+    S.setSuggestions = ssR.error ? [] : (ssR.data || []);
     for (const r of [codesR, setR, termsR, setsR, trR]) if (r.error) throw r.error;
     S.codes = codesR.data || [];
     S.dict = C.buildDict(S.codes, true);
@@ -1082,23 +1085,120 @@
         ? `${p.meters} m${p.unknown.length ? ' · ni v šifrantu: ' + p.unknown.map(esc).join(', ') : ''}${p.lines.some(l => l.noLength) ? ' · vrstica brez dolžine' : ''}`
         : '';
     };
-    $('newSetText').addEventListener('input', prev);
+    S.libPrev = prev;
+    $('newSetText').addEventListener('input', () => { if (!$('newSetText').value.trim() && S.formOrigin) { S.formOrigin = null; $('newSetOrigin').hidden = true; } prev(); });
+    $('newSetSuggest').addEventListener('click', suggestForForm);
     $('newSetSave').addEventListener('click', async () => {
       const text = C.tidyText($('newSetText').value.trim());
       const levels = Array.from(document.querySelectorAll('.newSetLevel:checked')).map(c => c.value);
       if (!text || !levels.length) { alert('Vpiši serijo in izberi vsaj en nivo.'); return; }
+      const phase = $('newSetPhase').value;
+      // Predlog (★ ali s spleta) ostane »predlagana«, tudi če ga trener pred shranjevanjem popravi.
+      const origin = S.formOrigin;
       try {
-        await ensureSet({ phase: $('newSetPhase').value, text, main_type: $('newSetSprint').checked ? 'sprint' : null, source: 'rocno' }, levels);
-        $('newSetText').value = ''; prev();
+        const setId = await ensureSet({ phase, text, main_type: $('newSetSprint').checked ? 'sprint' : null, source: 'rocno', approved: !!origin }, levels);
+        if (origin && origin.suggestionId) await decideSetSuggestion(origin.suggestionId, 'potrjen', setId);
+        clearLibraryForm();
         rebuildLibrary(); renderLibrary();
         banner('Serija je dodana v knjižnico.');
       } catch (e) { banner('Napaka: ' + (e.message || e), true); }
     });
   }
 
+  function clearLibraryForm() {
+    $('newSetText').value = '';
+    S.formOrigin = null;
+    $('newSetOrigin').hidden = true;
+    S.libPrev();
+  }
+
+  function fillLibraryForm(o) {
+    $('newSetPhase').value = o.phase;
+    document.querySelectorAll('.newSetLevel').forEach(c => { c.checked = o.levels.includes(c.value); });
+    $('newSetSprint').checked = o.main_type === 'sprint';
+    $('newSetText').value = o.text;
+    S.formOrigin = { suggestionId: o.suggestionId || null };
+    $('newSetOrigin').innerHTML = o.note;
+    $('newSetOrigin').hidden = false;
+    S.libPrev();
+  }
+
+  /** ★ Predlagaj novo: nova serija za izbrano fazo in nivo, ki je še ni v knjižnici ali zgodovini. */
+  function suggestForForm() {
+    const phase = $('newSetPhase').value;
+    const levels = Array.from(document.querySelectorAll('.newSetLevel:checked')).map(c => c.value);
+    if (!levels.length) { alert('Izberi vsaj en nivo.'); return; }
+    const level = levels.some(l => l !== 'C') ? 'A' : 'C';
+    const sprint = phase === 'glavna' && $('newSetSprint').checked;
+    const exS = C.exampleSets(S.examples, level, S.settings);
+    const current = $('newSetText').value.trim();
+    const n = C.suggestNewSet(phase, {
+      level, library: S.library, history: S.history, dict: S.dict, drills: S.codes, sprint,
+      exclude: current ? [C.fingerprint(current)] : [], exampleMains: exS.mains, exampleLong: exS.longMains,
+      settings: S.settings, date: todayIso()
+    });
+    if (!n) { banner('Za to fazo in nivo trenutno nimam nove serije.', true); return; }
+    fillLibraryForm({ phase, levels, main_type: n.main_type, text: n.text,
+      note: `★ Nova serija (${n.meters} m) za nivo ${level === 'C' ? 'C' : 'A in B'}. Preglej in po potrebi popravi, preden jo shraniš. Ponovni klik predlaga drugo.` });
+  }
+
+  // ---------- Predlogi serij s spleta (tedensko opravilo) ----------
+  function renderSetSuggestions() {
+    const list = S.setSuggestions || [];
+    const cnt = $('setSuggCount');
+    cnt.hidden = !list.length;
+    cnt.textContent = list.length;
+    const view = $('setSuggView');
+    if (!list.length) { view.innerHTML = ''; return; }
+    const groups = C.LIBRARY_PHASES.map(p => [p, list.filter(x => x.phase === p)]).filter(g => g[1].length);
+    view.innerHTML = `<div class="tr-sugg"><div class="tr-form"><strong>Predlogi serij s spleta (${list.length})</strong>
+      <p class="tr-sub">Vsak teden do 3 nove serije za vsak sklop. Dodaj jih v knjižnico ali jih najprej prenesi v obrazec in popravi. Generator jih uporabi šele, ko so v knjižnici.</p>
+      ${groups.map(([p, rows]) => `<h3>${esc(C.PHASE_LABELS[p])}</h3>` + rows.map(x => {
+        const parsed = C.parseText(x.text, S.dict);
+        return `<div class="tr-drill" data-sid="${esc(x.id)}">
+          <div class="tr-item-head"><span class="tr-phase">${esc((x.levels || []).join(', '))}${x.main_type === 'sprint' ? ' · šprint' : ''}</span><span class="tr-m">${parsed.meters} m</span></div>
+          <pre>${esc(x.text)}</pre>
+          ${parsed.unknown.length ? `<div class="tr-sub">Ni v šifrantu: ${parsed.unknown.map(esc).join(', ')}</div>` : ''}
+          ${x.why ? `<div class="tr-sub">${esc(x.why)}</div>` : ''}
+          ${x.source_url ? `<div class="tr-sub">Navdih: <a href="${esc(safeUrl(x.source_url))}" target="_blank" rel="noopener noreferrer">${esc(x.source_title || 'vir')}</a></div>` : ''}
+          <div class="tr-btns"><button class="btn ok" data-sadd>Dodaj v knjižnico</button> <button class="btn" data-sform>V obrazec</button> <button class="btn warn" data-sno>Zavrni</button></div>
+        </div>`;
+      }).join('')).join('')}</div></div>`;
+    view.querySelectorAll('[data-sid]').forEach(el => {
+      const x = list.find(r => r.id === el.dataset.sid);
+      el.querySelector('[data-sadd]').addEventListener('click', async () => {
+        try {
+          const setId = await ensureSet({ phase: x.phase, text: C.tidyText(x.text), main_type: x.main_type || null, approved: true, newNote: x.source_url ? 'navdih: ' + x.source_url : null }, x.levels.slice().sort());
+          await decideSetSuggestion(x.id, 'potrjen', setId);
+          rebuildLibrary(); renderLibrary();
+          banner('Serija je dodana v knjižnico.');
+        } catch (e) { banner('Napaka: ' + (e.message || e), true); }
+      });
+      el.querySelector('[data-sform]').addEventListener('click', () => {
+        fillLibraryForm({ phase: x.phase, levels: x.levels, main_type: x.main_type, text: x.text, suggestionId: x.id,
+          note: 'Predlog s spleta. Popravi ga in shrani; predlog se potem označi kot dodan.' });
+        $('newSetText').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+      el.querySelector('[data-sno]').addEventListener('click', async () => {
+        try { await decideSetSuggestion(x.id, 'zavrnjen'); banner('Predlog je zavrnjen.'); }
+        catch (e) { banner('Napaka: ' + (e.message || e), true); }
+      });
+    });
+  }
+
+  async function decideSetSuggestion(id, status, setId) {
+    const { error } = await sb.from('training_set_suggestions').update({ status, set_id: setId || null, decided_at: new Date().toISOString() }).eq('id', id);
+    if (error) throw error;
+    S.setSuggestions = (S.setSuggestions || []).filter(x => x.id !== id);
+    if (S.formOrigin && S.formOrigin.suggestionId === id) clearLibraryForm();
+    renderSetSuggestions();
+  }
+
   function renderLibrary() {
+    renderSetCount();
     if (tabHidden('knjiznica')) return;
     renderImportBox();
+    renderSetSuggestions();
     const phase = $('libPhase').value, level = $('libLevel').value, q = $('libSearch').value.trim().toUpperCase();
     const today = todayIso();
     const rows = S.library.filter(s => (!phase || s.phase === phase) && (!level || (s.levels || []).includes(level)) && (!q || s.text.toUpperCase().includes(q)))
@@ -1118,6 +1218,12 @@
         <pre>${esc(s.text)}</pre>
         <div class="tr-sub">${d === null ? 'še ni bila uporabljena' : 'zadnjič pred ' + d + ' dnevi'}${avail}</div></div>`;
     }).join('') || '<p class="tr-empty">Ni zadetkov.</p>';
+  }
+
+  function renderSetCount() {
+    const n = (S.setSuggestions || []).length;
+    $('setSuggCount').hidden = !n;
+    $('setSuggCount').textContent = n;
   }
 
   function renderImportBox() {
