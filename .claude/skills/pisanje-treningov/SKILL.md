@@ -40,7 +40,8 @@ Različica »glavna takoj« (ogrevalna → glavna → 50 RAZP → vaje) je mogo�
 - Znotraj tehnike: najprej noge, nato vaje, nato cela tehnika.
 - Nivo C: če so noge neke tehnike, morajo biti tudi vaje za isto tehniko.
 - Ista vaja se ne ponovi **28 dni (4 tedne)**, ne glede na število ponovitev. Velja za vse termine nivoja (pon, sre, čet), ker plavalci hodijo na različne termine ali nadomeščajo.
-- **Posamezna vaja znotraj serije se ne ponovi vsaj 21 dni (3 tedne)**, v nobeni fazi (vaje, ogrevalna, glavna, zaključek) in v nobenem terminu nivoja. Primeri: `KBD` (tudi kot vrstica `4x25 1x KBD 1x MAX` v glavni ali `6x25 KBD` v zaključku), `SHARK 1`, `H RRU 90°`, `KN BOK`. Ista vaja tudi ne dvakrat v istem treningu. Cela tehnika (`K CT`), same noge (`KN`) in razplavanje niso vaje.
+- **Posamezna vaja znotraj serije se ne ponovi vsaj 21 dni (3 tedne)**, v nobeni fazi (vaje, ogrevalna, glavna, zaključek) in v nobenem terminu nivoja. Primeri: `KBD` (tudi kot vrstica `4x25 1x KBD 1x MAX` v glavni ali `6x25 KBD` v zaključku), `SHARK 1`, `H RRU 90°`, `KN BOK`. Ista vaja tudi ne dvakrat v istem treningu, **niti v drugi obliki** (`SHARK 1` in `SHARK 3` v istem treningu ne). Cela tehnika (`K CT`), same noge (`KN`) in razplavanje niso vaje.
+- **Prsne vaje z razmerjem zaveslajev in udarcev (`1-2`, `1-3`, `2-1`, `1-1-1`) so vaje, ne stopnjevanje.** `PV 1-2` in `P 1-2` sta ista vaja, tudi kadar je tehnika napisana pred puščico (`8x25 P ↑1-2 ↓KRAJŠANJE`) ali je vaja v ogrevalni (`4x50 ↑PV 1-2 ↓K`).
 - Če je serija vaj blokirana (cela serija 28 dni ali posamezna vaja 21 dni), se lahko v njej blokirana vaja zamenja z **drugo vajo iste tehnike, ki je bila že uporabljena na enakem mestu v podobni seriji**: enaka dolžina kosa (25 ali 50), noge ali vaja, enaki rekviziti (PL), apneistična samo z apneistično. Npr. `8x25 PL SHARK 1` -> `8x25 PL VATERPOLO` (kot v `8x25 PL ↑VATERPOLO ↓K CT`). Takšna serija je ★ in čaka na pregled.
 - **A in B: če je ena serija vaj po 25, je naslednja po 50** (in obratno). Po 25 so tehnično zahtevnejše vaje, po 50 lažje. Dolžine 75 in 100 štejejo k daljšim. Pri C to ne velja.
 - 6x50, 8x50 in 10x50 vaj so redkost; raje 10x25, 12x25, 8x25, 6x25, 4x50.
@@ -57,7 +58,8 @@ Različica »glavna takoj« (ogrevalna → glavna → 50 RAZP → vaje) je mogo�
 
 ## Ogrevalna serija
 
-- Ista ogrevalna serija se ne ponovi **28 dni (4 tedne)**, v nobenem terminu nivoja.
+- Ista ogrevalna serija se ne ponovi **28 dni (4 tedne)**, v nobenem terminu nivoja. **Skoraj enaka velja za isto:** drugo število ponovitev ali drug vrstni red delov (`6x75 MBK CT/N/V` = `6x75 MBK N/V/CT`).
+- **75 po 25 (`N/V/CT`): vsak del samo enkrat**, praviloma v vrstnem redu noge → vaje → cela tehnika. `CT/N/CT` ne (dvakrat cela tehnika).
 - **`M VB1T` (vsakič brez ene tehnike) ima 4 kombinacije, zato je število ponovitev deljivo s 4:** `4x75 M VB1T` ali `8x75 M VB1T`, nikoli `6x75`. Velja v vseh fazah (tudi kot vrstica v glavni).
 
 ## Razplavanje
@@ -126,6 +128,9 @@ Ocena **8 ali več = zgled**. Če je označen vidik, je zgled samo ta del, sicer
 | 6. 12. 2026 | vsi | Vaje in ogrevalne naj se ne ponovijo vsaj 4 tedne, v vseh terminih (plavalci nadomeščajo in hodijo na različne termine). | Vaja in ogrevalna 28 dni. |
 | 6. 12. 2026 | A, B | `6x75 M VB1T` ni mogoča, mora biti 4x ali 8x. | VB1T: ponovitve deljive s 4 (`badCycle`). |
 | 6. 12. 2026 | vsi | Tudi posamezna vaja v sklopu serije se ne sme ponoviti vsaj 3 tedne (npr. KBD, SHARK 1, H RRU 90°). | Posamezna vaja 21 dni, v vseh fazah in terminih (`drillParts`, `recentParts`). |
+| 11. 12. 2026 | C | V sredo 9. 12. je bila prsna vaja 1-2 dvakrat: `4x50 ↑PV 1-2 ↓K` (ogrevalna) in `8x25 P ↑1-2 ↓KRAJŠANJE` (vaje). PV in P je enako. | `P 1-2`, `P 1-3` … so vaje (21 dni, ne dvakrat v treningu); `PV` = `P`; tehnika pred puščico velja za vse dele. |
+| 11. 12. 2026 | A, B | V ponedeljek in četrtek skoraj enaka ogrevalna (`6x75 MBK CT/N/V`, `6x75 MBK N/V/CT`). Prvotna `6x75 MBK CT/N/CT` mu ni bila všeč (dvakrat CT). | Skoraj enaka ogrevalna = ista (28 dni); 75 po 25 brez ponovljenega dela. |
+| 11. 12. 2026 | A | V sredo 9. 12. je bil SHARK dvakrat (`4x K SHARK 3` in `1x SHARK 1`); druga oblika, a vseeno moti. | Različice iste vaje (SHARK 1/2/3) v enem treningu štejejo za isto. |
 
 ## Kaj upošteva generator
 
@@ -140,8 +145,9 @@ Ocena **8 ali več = zgled**. Če je označen vidik, je zgled samo ta del, sicer
 | Zgradba glavne, ki je bila všeč (`EXAMPLE_MAINS`, `likeMain`), in zgledi z oceno 8+ (`exampleSets`) | da |
 | A in B: menjava serij vaj po 25 in po 50 (`drillDistance`, `sameDistancePairs`; tudi pri ↻ in ★) | da |
 | Težje vaje po 25, lažje po 50 | ne (čaka na trenerjevo oznako težavnosti) |
-| Vaja in ogrevalna 28 dni (`vaje_repeat_days`, `ogrevalna_repeat_days`) | da |
+| Vaja in ogrevalna 28 dni (`vaje_repeat_days`, `ogrevalna_repeat_days`); skoraj enaka ogrevalna šteje za isto (`warmKey`) | da |
+| 75 po 25 brez ponovljenega dela, nove ★ ogrevalne samo `N/V/CT` (`badCycle`, `newWarmup`) | da |
 | Zamenjava glavne: primerna dolžina, nato nova ★ glavna potrebne dolžine (`mainNeed`, `suggestNewSet` z `meters`), šele nato samodejna dopolnitev (`fitLength`) | da |
 | VB1T samo 4x, 8x … (`badCycle`; knjižnica, zamenjava, nove ★, opozorilo pri seriji) | da |
-| Posamezna vaja 21 dni in ne dvakrat v treningu (`drillParts`, `recentParts`, `sharedParts`; generator, ↻, ★, opozorilo) | da |
+| Posamezna vaja 21 dni in ne dvakrat v treningu (`drillParts`, `recentParts`, `sharedParts`; generator, ↻, ★, opozorilo); prsne `1-2`, `1-3` … in `PV` = `P`; različice (SHARK 1/2/3) v istem treningu kot ista vaja | da |
 | Zamenjava blokirane vaje z vajo iste tehnike z enakega mesta (`swapVariants`; generator ~25 % izbire, ↻, izbirnik) | da |

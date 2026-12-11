@@ -562,10 +562,26 @@
     };
   }
 
+  /**
+   * Ogrevalna brez števila ponovitev in z urejenim zaporedjem: "6X75 MBK CT/N/V" in "4X75 MBK N/V/CT" sta skoraj ista serija.
+   */
+  const warmKeyCache = new Map();
+  function warmKey(fp) {
+    const k0 = String(fp || '');
+    let k = warmKeyCache.get(k0);
+    if (k === undefined) {
+      k = k0.split('\n').map(l => l.replace(/^\d+X\s*(\d+)/, '$1')
+        .split(/\s+/).map(t => (t.includes('/') ? t.split('/').sort().join('/') : t)).join(' ').trim()).join('\n');
+      warmKeyCache.set(k0, k);
+    }
+    return k;
+  }
   function lastUseDays(history, fp, level, phase, date) {
     let best = null;
+    const wk = phase === 'ogrevalna' ? warmKey(fp) : null;
     for (const h of history) {
-      if (h.fingerprint !== fp || h.level !== level || (phase && h.phase !== phase)) continue;
+      if (h.level !== level || (phase && h.phase !== phase)) continue;
+      if (h.fingerprint !== fp && !(wk && warmKey(h.fingerprint) === wk)) continue;
       const d = Math.abs(daysBetween(h.date, date));
       if (best === null || d < best) best = d;
     }
@@ -633,6 +649,8 @@
   const GENERIC_PART = new Set(('K H D P M MM CT N KN HN DN PN VL KVL HVL DVL PVL KPL HPL KL HL PL BREZ L V ML LOP DESKA NOGE VAJE ROKE ' +
     'RAZP EASY MAX HITRO POČASI NORMALNO STOPNJUJ T TEMPO STIL VB1T MBK MBD MBP MBH MAD X IN ALI Z NA PO OD DO VSAK VSAKIČ').split(' '));
   // Stopnjevanje (1-4, 4-1, 1-3-1) ni vaja; 2-2, 3-1 (H 3-1), 6-3-6, 3+1 pa so. Razdalje (25+50) tudi niso vaja.
+  // Prsno razmerje zaveslajev in udarcev (1-2, 1-3, 2-1, 1-1-1) je vaja, ne stopnjevanje.
+  const BREAST_RATIO = /^\d(-\d)+$/;
   const PROGRESSION = /^(1-[2-5]|[45]-1|1-[2-5]-1|(25|50|75|100)(\+(25|50|75|100))+)$/;
   // Različni zapisi iste vaje: HV RRU 90° = H RRU 90°, K RRU PESTI = RRU PESTI, SHARK = SHARK 1.
   function partKey(toks) {
@@ -653,17 +671,33 @@
       const l = cleanQuotes(line).replace(/[()]/g, ' ')
         .replace(/@\S+/g, ' ').replace(/\bP\d+\S*/g, ' ').replace(/\b\d+:\d\d(-\d+:\d\d)?\b/g, ' ')
         .replace(/\b\d+\s*X\d+(?![\d'"])/g, ' ').replace(/^\s*\d+\s*X\s+\d+(?![\d'"])/, ' ');
+      // Prsno pred puščicami velja tudi za razmerje za njimi: "8x25 P ↑1-2 ↓KRAJŠANJE" -> P 1-2.
+      let breast = false;
+      const add = (key) => { if (!out.includes(key)) out.push(key); };
       l.split(/[↑↓]|\s\/\s|\s\+\s|\b\d+\s*X(?=\s|[A-ZČŠŽ])/).forEach(piece => {
-        const toks = piece.trim().split(/\s+/).map(t => t.replace(/!+$/, '')).filter(t => t && !/^\d+$/.test(t) && t !== 'PL');
+        let toks = piece.trim().split(/\s+/).map(t => t.replace(/!+$/, '')).filter(t => t && !/^\d+$/.test(t) && t !== 'PL');
         if (!toks.length) return;
+        if (toks.length === 1 && toks[0] === 'P') { breast = true; return; }
+        if (breast && BREAST_RATIO.test(toks[0].split('/')[0])) toks = ['P'].concat(toks);
+        // P 1-2 = PV 1-2 (prsne vaje); PV brez razmerja pomeni pod vodo in ostane, kot je.
+        const pi = toks.findIndex((t, i) => (t === 'P' || t === 'PV') && toks[i + 1] && BREAST_RATIO.test(toks[i + 1].split('/')[0]));
+        if (pi >= 0 && toks.slice(0, pi).every(t => t.split('/').every(x => GENERIC_PART.has(x)))) {
+          const rest = [];
+          toks.slice(pi + 1).forEach(t => t.split('/').forEach(x => {
+            if (BREAST_RATIO.test(x)) add('P ' + x);
+            else if (x === 'PD') add('PD');
+            else if (x) rest.push(x);
+          }));
+          if (rest.some(x => !GENERIC_PART.has(x) && !/^[\d\-+°]+S?$/.test(x))) add(partKey(['P'].concat(rest)));
+          return;
+        }
         const meaningful = toks.some(t => {
           if (t.includes('/')) return t.split('/').some(x => x && !GENERIC_PART.has(x) && !/^\d+$/.test(x));
           if (/^[\d\-+°]+$/.test(t)) return !PROGRESSION.test(t) && /[-+]/.test(t);
           return !GENERIC_PART.has(t) && !/^\d+X\d+$/.test(t);
         });
         if (!meaningful) return;
-        const key = partKey(toks);
-        if (!out.includes(key)) out.push(key);
+        add(partKey(toks));
       });
     });
     return out;
@@ -703,12 +737,14 @@
     return out;
   }
   /** Vaje, ki so v zapisu in tudi v drugih serijah istega treninga. */
+  // Različice iste vaje (SHARK 1, SHARK 2, SHARK 3) so v enem treningu ista vaja.
+  const drillFamilies = (p) => p.split('/').map(x => x.trim().replace(/^([A-ZČŠŽ]{3,}) \d$/, '$1'));
   function sharedParts(text, others) {
     const mine = drillParts(text);
     if (!mine.length) return [];
     const theirs = new Set();
-    (others || []).forEach(o => drillParts(o).forEach(p => theirs.add(p)));
-    return mine.filter(p => theirs.has(p));
+    (others || []).forEach(o => drillParts(o).forEach(p => { theirs.add(p); drillFamilies(p).forEach(f => theirs.add(f)); }));
+    return mine.filter(p => theirs.has(p) || drillFamilies(p).some(f => f !== p && theirs.has(f)));
   }
 
   /** Vaje, ki na ta dan niso blokirane s pravilom 4 tednov (cela serija) in 3 tednov (posamezna vaja). */
@@ -883,6 +919,9 @@
       if (!m) continue;
       const r = CYCLE_RULES.find(c => c.re.test(m[2].toUpperCase()));
       if (r && +m[1] % r.n !== 0) return `${r.label}: število ponovitev mora biti deljivo s ${r.n} (${r.n}x, ${2 * r.n}x)`;
+      // 75 po 25 (npr. MBK N/V/CT): vsak del samo enkrat, CT/N/CT ne.
+      const parts3 = m[2].toUpperCase().split(/\s+/).find(t => t.split('/').length === 3);
+      if (/^\s*\d+\s*[xX]\s*75(?![\d'"])/.test(line) && parts3 && new Set(parts3.split('/')).size < 3) return `75 po 25 (${parts3}): vsak del samo enkrat, npr. N/V/CT`;
     }
     return null;
   }
@@ -1031,7 +1070,7 @@
   function newWarmup(lk, rng) {
     const one = a => a[Math.floor(rng() * a.length)];
     const A = [
-      () => `${one([4, 6])}x75 ${one(['MBK', 'MBD', 'MBP', 'K', 'H'])} ${one(['N/V/CT', 'V/N/CT', 'CT/N/CT', 'N/CT/V'])}`,
+      () => `${one([4, 6])}x75 ${one(['MBK', 'MBD', 'MBP', 'K', 'H'])} N/V/CT`,
       () => `${one([4, 6])}x75 1x ${one(['MBK', 'MBD', 'MBP'])} 1x K DIH ${one(['3-5-7', '3-4-5', '5-3-5'])}`,
       () => `4x100 ${one(['M', 'M Z ZAMIKOM'])} ${one(['N/CT/V/CT', 'V/CT/N/CT', 'CT/V/N/CT'])}`,
       () => `4x100 M PO 25 ${one(['V/CT', 'N/V', 'CT/V'])}`,
@@ -1041,7 +1080,7 @@
       () => `8x50 ${one(['KV 1x RRU PALEC 1x ČMZ', '1x K ČMZ 1x H V', 'KV 1x 2-2 1x ČMZ', 'MM 2xN 2xV 4xCT', 'M 2xV 2xCT 2xN 2xCT'])}`,
       () => `${one([6, 8])}x50 ↑${one(['N', 'V'])} ↓CT ${one(['K/H', 'K/D', 'H/P', 'P/K'])}`,
       () => `6x50 ↑${one(['K', 'H'])} ↓${one(['D/H/P', 'P/D/H', 'H/P/D'])}`,
-      () => `3x150 PL ${one(['H N/V/CT', 'K V/N/CT', 'K DIH 3-5-7'])}`,
+      () => `3x150 PL ${one(['H N/V/CT', 'K N/V/CT', 'K DIH 3-5-7'])}`,
       () => one(['100 K + 75 P + 50 H + 25 D + 50 H + 75 P', '25 D + 50 H + 75 P + 100 K + 50 H + 75 P', '50 K + 100 M + 150 K + 100 M', '25 DV + 50 HV + 75 PV + 100 KV + 50 H + 25 D', '100 M + 75 MBK + 50 H + 25 D + 50 K + 75 P'])
     ];
     const C = [
@@ -1733,6 +1772,6 @@
     buildDict, parseLine, parseText, toStructure, normalizeText, fingerprint, stripTargets, addTargets, bVariant,
     estimateMinutes, parseTime, formatTime, libraryFromTrainings, generateTraining, arrangeOrder,
     weekSlots, historyFromTraining, historyLevel, lastUseDays, lastDrillDays, drillKey, setFormat, drillDistance, sameDistancePairs,
-    availableDrills, drillWeight, suggestNewSet, onlyFifties, jointStatus, jointLevel, apneaKinds, isApnea, apneaRepeat, apneaPairUsed, weeklyOnceUsed, weekRuleIssues, invalidDrill, needsFins, withFins, needsFins, withFins, lineRole, likeStructure, likeMain, exampleSets, EXAMPLE_MAINS, drillStrokes, splitStrokes, orderDrills, exclusiveConflict, exclusiveTooSoon, lastExclusiveDays, tidyText, unevenSides, badCycle, explainText, drillParts, recentParts, sharedParts, drillSlots, swapVariants,strokeUse, legsWithoutDrills, maxMeters, longestMaxLine, overMaxDistance, isSprintTexts, isSprintMain, addDays, daysBetween, weekday, mulberry32
+    availableDrills, drillWeight, suggestNewSet, onlyFifties, jointStatus, jointLevel, apneaKinds, isApnea, apneaRepeat, apneaPairUsed, weeklyOnceUsed, weekRuleIssues, invalidDrill, needsFins, withFins, needsFins, withFins, lineRole, likeStructure, likeMain, exampleSets, EXAMPLE_MAINS, drillStrokes, splitStrokes, orderDrills, exclusiveConflict, exclusiveTooSoon, lastExclusiveDays, tidyText, unevenSides, badCycle, explainText, drillParts, recentParts, sharedParts, warmKey, drillSlots, swapVariants,strokeUse, legsWithoutDrills, maxMeters, longestMaxLine, overMaxDistance, isSprintTexts, isSprintMain, addDays, daysBetween, weekday, mulberry32
   };
 });
