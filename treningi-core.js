@@ -612,7 +612,12 @@
   // Vsebina vaje brez števila ponovitev in razdalje: "8X25 PL KN" in "10X25 PL KN" sta ista vaja.
   function drillKey(fp) {
     // KN RV in KN RV 90° sta ista vaja (star in nov zapis).
-    return String(fp || '').split('\n').map(l => l.replace(/^\d+X\s*\d+\s*/, '').replace(/\bRV(?! 90°)/g, 'RV 90°').replace(/^([KHDP][NVZ]) PL\b/, 'PL $1').trim()).join('\n');
+    // Kravl vaje brez zapisane tehnike so iste kot s KV: "PL SHARK 1/SHARK 2" = "PL KV SHARK 1/SHARK 2".
+    return String(fp || '').split('\n').map(l => {
+      let k = l.replace(/^\d+X\s*\d+\s*/, '').replace(/\bRV(?! 90°)/g, 'RV 90°').replace(/^([KHDP][NVZ]) PL\b/, 'PL $1').trim();
+      if (/\b(RRU|SHARK|PACMAN|PZDZ|PPDZ|6-3-6)\b/.test(k) && !/\b(HV|H|DV|D|PV|P)\b/.test(k)) k = k.replace(/(^|\s)KV(?=\s)/, '$1').replace(/\s+/g, ' ').trim();
+      return k;
+    }).join('\n');
   }
   function setFormat(text) {
     const m = String(text || '').match(/^\s*(\d+)\s*[xX]\s*(\d+)(?![\d'"])/);
@@ -656,7 +661,7 @@
   function partKey(toks) {
     let t = toks.map(x => ({ KV: 'K', HV: 'H', DV: 'D' }[x] || x));
     // Kravl je privzet: K pred besedno vajo (RRU, SHARK, VISOK KOMOLEC …) izpustimo; K 2-2 ostane.
-    if (t[0] === 'K' && t.length > 1 && /^[A-ZČŠŽ]/.test(t[1]) && !GENERIC_PART.has(t[1])) t = t.slice(1);
+    t = t.filter((x, i) => !(x === 'K' && t[i + 1] && /^[A-ZČŠŽ]/.test(t[i + 1]) && !GENERIC_PART.has(t[i + 1])));
     let key = t.join(' ').replace(/\bRV(?! 90°)/g, 'RV 90°');
     if (key === 'SHARK') key = 'SHARK 1';
     return key;
@@ -672,12 +677,19 @@
         .replace(/@\S+/g, ' ').replace(/\bP\d+\S*/g, ' ').replace(/\b\d+:\d\d(-\d+:\d\d)?\b/g, ' ')
         .replace(/\b\d+\s*X\d+(?![\d'"])/g, ' ').replace(/^\s*\d+\s*X\s+\d+(?![\d'"])/, ' ');
       // Prsno pred puščicami velja tudi za razmerje za njimi: "8x25 P ↑1-2 ↓KRAJŠANJE" -> P 1-2.
+      // Samostojna tehnika (KV 1x 6-3-6 1x SHARK 1) ni vaja, ampak velja za dele za njo: K 6-3-6.
       let breast = false;
+      // Samo na začetku vrstice pred 1x ali puščico: "4X50 PL KV 1X 6-3-6 1X SHARK 1" (ne "1X D 1X KBD").
+      const hm = l.match(/^\s*(?:(?:PL|L|ML)\s+)*(KV|HV|DV|K|H|D)\s+(?=\d+\s*X|[↑↓])/);
+      const stroke = hm ? hm[1][0] : null;
+      let headerDone = false;
       const add = (key) => { if (!out.includes(key)) out.push(key); };
       l.split(/[↑↓]|\s\/\s|\s\+\s|\b\d+\s*X(?=\s|[A-ZČŠŽ])/).forEach(piece => {
         let toks = piece.trim().split(/\s+/).map(t => t.replace(/!+$/, '')).filter(t => t && !/^\d+$/.test(t) && t !== 'PL');
         if (!toks.length) return;
         if (toks.length === 1 && toks[0] === 'P') { breast = true; return; }
+        if (stroke && !headerDone && toks.length === 1 && toks[0][0] === stroke) { headerDone = true; return; }
+        if (stroke && !/^(K|KV|KZ|KN|H|HV|HZ|HN|D|DV|DZ|DN|P|PV|PN|PD|M|MM)$/.test(toks[0])) toks = [stroke].concat(toks);
         if (breast && BREAST_RATIO.test(toks[0].split('/')[0])) toks = ['P'].concat(toks);
         // P 1-2 = PV 1-2 (prsne vaje); PV brez razmerja pomeni pod vodo in ostane, kot je.
         const pi = toks.findIndex((t, i) => (t === 'P' || t === 'PV') && toks[i + 1] && BREAST_RATIO.test(toks[i + 1].split('/')[0]));

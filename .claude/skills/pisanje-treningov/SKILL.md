@@ -52,6 +52,7 @@ Različica »glavna takoj« (ogrevalna → glavna → 50 RAZP → vaje) je mogo�
 - ORKA in BIONDI nikoli v istem treningu in vsaj 28 dni narazen.
 - `H 90°` samo po sebi ni vaja: ali `HN 90°` ali `HV RRU 90°`. Na trebuhu so roke spredaj `RS`, na hrbtu `RZ` ali `OT`.
 - `VATERPOLO ŠPRICANJE` ni vaja: ali `VATERPOLO` ali `VATERPOLO STEGR` (stegnjene roke). `ŠPRICANJE` je RRU vaja.
+- **Serija vaj mora imeti zapisano tehniko:** `4x50 PL KV 1x 6-3-6 1x SHARK 1`, ne `4x50 PL 1x 6-3-6 1x SHARK 1` (6-3-6 je lahko kravl ali hrbtno). Tehnika pred `1x` ali puščico velja za vse dele za njo.
 - `V ML PR` je vedno z malimi lopatkami. `PL` se piše pred HN/HV/KN.
 - **Vaje se skoraj vedno (~100 %) plavajo s plavutkami: zapiši `PL`.** Izjeme: prsne vaje in noge (P, PN, PD, PPV, GERMANJA), sculling/POPAJ, male lopatke (`V ML PR`) in kadar je izrecno napisano `BREZ`.
 - Pri novih vajah iz šifranta upoštevaj razdaljo in plavutke (oprema PL / BREZ PL).
@@ -131,6 +132,7 @@ Ocena **8 ali več = zgled**. Če je označen vidik, je zgled samo ta del, sicer
 | 11. 12. 2026 | C | V sredo 9. 12. je bila prsna vaja 1-2 dvakrat: `4x50 ↑PV 1-2 ↓K` (ogrevalna) in `8x25 P ↑1-2 ↓KRAJŠANJE` (vaje). PV in P je enako. | `P 1-2`, `P 1-3` … so vaje (21 dni, ne dvakrat v treningu); `PV` = `P`; tehnika pred puščico velja za vse dele. |
 | 11. 12. 2026 | A, B | V ponedeljek in četrtek skoraj enaka ogrevalna (`6x75 MBK CT/N/V`, `6x75 MBK N/V/CT`). Prvotna `6x75 MBK CT/N/CT` mu ni bila všeč (dvakrat CT). | Skoraj enaka ogrevalna = ista (28 dni); 75 po 25 brez ponovljenega dela. |
 | 11. 12. 2026 | A | V sredo 9. 12. je bil SHARK dvakrat (`4x K SHARK 3` in `1x SHARK 1`); druga oblika, a vseeno moti. | Različice iste vaje (SHARK 1/2/3) v enem treningu štejejo za isto. |
+| 11. 12. 2026 | A | Pri `4x50 PL 1x 6-3-6 1x SHARK 1` ni pisalo KV. | KV dodan v 8 kravl serij v knjižnici, podvojena `8x25 PACMAN` izklopljena; generator jih veže na staro zgodovino (`drillKey`). |
 
 ## Kaj upošteva generator
 
