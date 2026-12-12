@@ -570,7 +570,7 @@
     const k0 = String(fp || '');
     let k = warmKeyCache.get(k0);
     if (k === undefined) {
-      k = k0.split('\n').map(l => l.replace(/^\d+X\s*(\d+)/, '$1')
+      k = k0.split('\n').map(l => l.replace(/^\d+X\s*(\d+)/, '$1').replace(/\bHV RRU$/, 'HV RRU Z')
         .split(/\s+/).map(t => (t.includes('/') ? t.split('/').sort().join('/') : t)).join(' ').trim()).join('\n');
       warmKeyCache.set(k0, k);
     }
@@ -615,6 +615,8 @@
     // Kravl vaje brez zapisane tehnike so iste kot s KV: "PL SHARK 1/SHARK 2" = "PL KV SHARK 1/SHARK 2".
     return String(fp || '').split('\n').map(l => {
       let k = l.replace(/^\d+X\s*\d+\s*/, '').replace(/\bRV(?! 90°)/g, 'RV 90°').replace(/^([KHDP][NVZ]) PL\b/, 'PL $1').trim();
+      // Star zapis HV RRU (brez položaja) je v knjižnici zdaj HV RRU Z.
+      k = k.replace(/\bHV RRU$/, 'HV RRU Z');
       if (/\b(RRU|SHARK|PACMAN|PZDZ|PPDZ|6-3-6)\b/.test(k) && !/\b(HV|H|DV|D|PV|P)\b/.test(k)) k = k.replace(/(^|\s)KV(?=\s)/, '$1').replace(/\s+/g, ' ').trim();
       return k;
     }).join('\n');
@@ -664,6 +666,7 @@
     t = t.filter((x, i) => !(x === 'K' && t[i + 1] && /^[A-ZČŠŽ]/.test(t[i + 1]) && !GENERIC_PART.has(t[i + 1])));
     let key = t.join(' ').replace(/\bRV(?! 90°)/g, 'RV 90°');
     if (key === 'SHARK') key = 'SHARK 1';
+    if (key === 'H RRU') key = 'H RRU Z';
     return key;
   }
   /**
@@ -925,7 +928,14 @@
   // Zapisi, ki se vrtijo v krogu: VB1T (vsakič brez ene tehnike) ima 4 kombinacije, zato 4x, 8x, 12x …
   const CYCLE_RULES = [{ re: /\bVB1T\b/, n: 4, label: 'VB1T' }];
   /** Opis kršitve (npr. »VB1T: 4x ali 8x«) ali null. */
+  // Hrbtni RRU mora povedati, kje čaka roka: Z (zgoraj na gladini), OT (ob telesu), 90° ali RRU ROTACIJA ZAPESTJA.
+  const BACK_RRU_BARE = /(^|[\s↑↓])HV?\s+RRU(?![\s]*(Z|OT|RZ|90°|ROTACIJA|↑|\d+S\b|1X\s+\d+S\b))/;
   function badCycle(text) {
+    const up = String(text || '').toUpperCase();
+    // Noge in RRU (vaja z rokami) ne gresta skupaj: HV RRU 90° ali HN RZ / HN 90°.
+    const legsRru = up.match(/\b([KHDP])N\s+RRU\b/);
+    if (legsRru) return `${legsRru[1]}N RRU ni mogoče: ${legsRru[1]}V RRU ali ${legsRru[1]}N RZ / ${legsRru[1]}N 90°`;
+    if (BACK_RRU_BARE.test(up)) return 'HV RRU: dopiši položaj roke, Z (na gladini) ali OT (ob telesu)';
     for (const line of String(text || '').split('\n')) {
       const m = line.trim().match(/^(\d+)\s*[xX]\s*\d+(?![\d'"])\s*(.*)$/);
       if (!m) continue;
@@ -993,7 +1003,7 @@
     C: {
       noge: [['K', 'KN'], ['K', 'KN BOK'], ['K', 'KN SUPERMAN'], ['K', 'KN RV 90°'], ['H', 'HN'], ['H', 'HN ROTACIJA'], ['H', 'HN 90°']],
       vaje: [['K', 'KV 2-2'], ['K', 'K RRU'], ['K', 'K RRU PESTI'], ['K', 'K RRU PALEC'], ['K', 'K RRU ZADRGA'], ['K', 'K 6-3-6'], ['K', 'KZ'],
-        ['H', 'HV RRU'], ['H', 'HV RRU 90°'], ['H', 'H 6-1'], ['H', 'HV ROKA VEN ZAVES']]
+        ['H', 'HV RRU Z'], ['H', 'HV RRU OT'], ['H', 'HV RRU 90°'], ['H', 'H 6-1'], ['H', 'HV ROKA VEN ZAVES']]
     }
   };
   const CELA = { K: 'K CT', H: 'H CT', D: 'D CT' };

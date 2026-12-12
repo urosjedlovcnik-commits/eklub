@@ -53,6 +53,8 @@ Različica »glavna takoj« (ogrevalna → glavna → 50 RAZP → vaje) je mogo�
 - `H 90°` samo po sebi ni vaja: ali `HN 90°` ali `HV RRU 90°`. Na trebuhu so roke spredaj `RS`, na hrbtu `RZ` ali `OT`.
 - `VATERPOLO ŠPRICANJE` ni vaja: ali `VATERPOLO` ali `VATERPOLO STEGR` (stegnjene roke). `ŠPRICANJE` je RRU vaja.
 - **Serija vaj mora imeti zapisano tehniko:** `4x50 PL KV 1x 6-3-6 1x SHARK 1`, ne `4x50 PL 1x 6-3-6 1x SHARK 1` (6-3-6 je lahko kravl ali hrbtno). Tehnika pred `1x` ali puščico velja za vse dele za njo.
+- **Hrbtni RRU vedno s položajem roke:** `HV RRU Z` (čaka zgoraj na gladini), `HV RRU OT` (ob telesu), `HV RRU 90°` ali `HV RRU ROTACIJA ZAPESTJA`. Samo `HV RRU` ne.
+- **Noge in RRU ne gresta skupaj:** `HN RRU 90°` ni vaja; ali `HV RRU 90°` ali `HN RZ` / `HN 90°`.
 - `V ML PR` je vedno z malimi lopatkami. `PL` se piše pred HN/HV/KN.
 - **Vaje se skoraj vedno (~100 %) plavajo s plavutkami: zapiši `PL`.** Izjeme: prsne vaje in noge (P, PN, PD, PPV, GERMANJA), sculling/POPAJ, male lopatke (`V ML PR`) in kadar je izrecno napisano `BREZ`.
 - Pri novih vajah iz šifranta upoštevaj razdaljo in plavutke (oprema PL / BREZ PL).
@@ -133,6 +135,8 @@ Ocena **8 ali več = zgled**. Če je označen vidik, je zgled samo ta del, sicer
 | 11. 12. 2026 | A, B | V ponedeljek in četrtek skoraj enaka ogrevalna (`6x75 MBK CT/N/V`, `6x75 MBK N/V/CT`). Prvotna `6x75 MBK CT/N/CT` mu ni bila všeč (dvakrat CT). | Skoraj enaka ogrevalna = ista (28 dni); 75 po 25 brez ponovljenega dela. |
 | 11. 12. 2026 | A | V sredo 9. 12. je bil SHARK dvakrat (`4x K SHARK 3` in `1x SHARK 1`); druga oblika, a vseeno moti. | Različice iste vaje (SHARK 1/2/3) v enem treningu štejejo za isto. |
 | 11. 12. 2026 | A | Pri `4x50 PL 1x 6-3-6 1x SHARK 1` ni pisalo KV. | KV dodan v 8 kravl serij v knjižnici, podvojena `8x25 PACMAN` izklopljena; generator jih veže na staro zgodovino (`drillKey`). |
+| 12. 12. 2026 | A | Nova ★ serija `8x25 PL 4x HV RRU 90° 4x HV RRU`: pri drugem HV RRU manjka, ali so roke ob telesu ali na gladini. | HV RRU vedno z Z, OT ali 90° (`badCycle`, `NEW_PARTS`). |
+| 12. 12. 2026 | A | `↓HN RRU 90°` ne more biti skupaj. | Ali `HV RRU 90°` ali `HN RZ`/`HN 90°`; noge + RRU zavrne `badCycle`. |
 
 ## Kaj upošteva generator
 
@@ -149,6 +153,7 @@ Ocena **8 ali več = zgled**. Če je označen vidik, je zgled samo ta del, sicer
 | Težje vaje po 25, lažje po 50 | ne (čaka na trenerjevo oznako težavnosti) |
 | Vaja in ogrevalna 28 dni (`vaje_repeat_days`, `ogrevalna_repeat_days`); skoraj enaka ogrevalna šteje za isto (`warmKey`) | da |
 | 75 po 25 brez ponovljenega dela, nove ★ ogrevalne samo `N/V/CT` (`badCycle`, `newWarmup`) | da |
+| HV RRU s položajem roke, noge + RRU ne (`badCycle`; knjižnica, ↻, ★, opozorilo) | da |
 | Zamenjava glavne: primerna dolžina, nato nova ★ glavna potrebne dolžine (`mainNeed`, `suggestNewSet` z `meters`), šele nato samodejna dopolnitev (`fitLength`) | da |
 | VB1T samo 4x, 8x … (`badCycle`; knjižnica, zamenjava, nove ★, opozorilo pri seriji) | da |
 | Posamezna vaja 21 dni in ne dvakrat v treningu (`drillParts`, `recentParts`, `sharedParts`; generator, ↻, ★, opozorilo); prsne `1-2`, `1-3` … in `PV` = `P`; različice (SHARK 1/2/3) v istem treningu kot ista vaja | da |
