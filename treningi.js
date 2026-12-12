@@ -98,20 +98,26 @@
   async function loadAll() {
     const tid = S.trainer.id;
     const zvezek = S.zvezek ? null : fetchZvezek();
-    const [codesR, setR, termsR, setsR, trR, drR, ssR] = await Promise.all([
+    const since = new Date(Date.now() - 183 * 86400000).toISOString();
+    const [codesR, setR, termsR, setsR, trR, drR, ssR, fbR] = await Promise.all([
       sb.from('training_codes').select('*').eq('active', true).order('category').order('code'),
       sb.from('training_settings').select('settings').eq('trainer_id', tid).maybeSingle(),
       auth.ownTermIds.size ? sb.from('terms').select('*').in('id', Array.from(auth.ownTermIds)) : Promise.resolve({ data: [] }),
       allRows(() => sb.from('training_sets').select('id, phase, main_type, levels, text, meters, fingerprint, source, active').eq('trainer_id', tid).eq('active', true).order('id')),
       allRows(() => sb.from('trainings').select('id, term_id, date, levels, status, order_variant, total_meters, notes, rating, liked_phases, rating_note, training_items(id, position, phase, set_id, text, meters, fingerprint, level_variants, notes)').eq('trainer_id', tid).order('date', { ascending: false }).order('id')),
       sb.from('training_drill_suggestions').select('*').eq('trainer_id', tid).eq('status', 'predlog').order('created_at'),
-      sb.from('training_set_suggestions').select('*').eq('trainer_id', tid).eq('status', 'predlog').order('created_at')
+      sb.from('training_set_suggestions').select('*').eq('trainer_id', tid).eq('status', 'predlog').order('created_at'),
+      sb.from('training_set_feedback').select('phase, fingerprint').eq('trainer_id', tid).eq('kind', 'ni_vsec').gte('created_at', since)
     ]);
     // Brez predlogov stran deluje naprej.
     if (drR.error) console.warn('Predlogi vaj niso na voljo:', drR.error.message);
     S.drillSuggestions = drR.data || [];
     if (ssR.error) console.warn('Predlogi serij niso na voljo:', ssR.error.message);
     S.setSuggestions = ssR.error ? [] : (ssR.data || []);
+    // Serije, ki trenerju niso bile všeč (↻ »Ni mi všeč«): generator in ↻ jih predlagata redkeje.
+    if (fbR.error) console.warn('Ocene serij niso na voljo:', fbR.error.message);
+    S.dislikes = new Map();
+    (fbR.error ? [] : (fbR.data || [])).forEach(r => { const k = C.feedbackKey(r.phase, r.fingerprint); S.dislikes.set(k, (S.dislikes.get(k) || 0) + 1); });
     for (const r of [codesR, setR, termsR, setsR, trR]) if (r.error) throw r.error;
     S.codes = codesR.data || [];
     S.dict = C.buildDict(S.codes, true);
@@ -311,7 +317,7 @@
     const tr = C.generateTraining({
       date: slot.date, levels: slot.levels, library: S.library, history: historyExcluding(slot),
       settings: S.settings, seed: Math.floor(Math.random() * 1e9), mainMode: mainMode || 'auto',
-      newSets: $('newSetsMode').value, dict: S.dict, drills: S.codes, avoid: avoid || [], joint, examples: S.examples
+      newSets: $('newSetsMode').value, dict: S.dict, drills: S.codes, avoid: avoid || [], joint, examples: S.examples, dislikes: S.dislikes
     });
     return { slot, dbId: null, status: 'predlog', order_variant: tr.order_variant, items: tr.items, notes: tr.notes, dirty: true, joint, mainMode: mainMode || 'auto' };
   }
@@ -583,7 +589,7 @@
     const fresh = wrap.querySelector('[data-a=new]');
     if (fresh) fresh.addEventListener('click', () => newItem(card, idx, key));
     const swap = wrap.querySelector('[data-a=swap]');
-    if (swap) swap.addEventListener('click', () => swapItem(card, idx, key));
+    if (swap) swap.addEventListener('click', () => askSwap(card, it, idx, key, wrap));
     const sw = wrap.querySelector('[data-a=phase]');
     if (sw) sw.addEventListener('click', () => switchPhase(card, it, key));
     wrap.querySelector('[data-a=drag]').addEventListener('pointerdown', (e) => startDrag(e, card, key, wrap));
@@ -657,6 +663,8 @@
     const lk = levelKey(card.slot.levels);
     const hist = historyExcluding(card.slot);
     const used = new Set(card.items.map(i => C.fingerprint(i.text)));
+    // Serije, ki jih je trener na tej kartici že zamenjal z ↻, se ne vrnejo (razen če drugih ni).
+    const rejected = card.rejected || new Set();
     const others = card.items.filter((x, j) => j !== idx).map(i => i.text);
     const noApnea = !!C.apneaPairUsed(hist, lk, card.slot.date, S.settings);
     const saltoUsed = C.weeklyOnceUsed(hist, lk, card.slot.date);
@@ -694,10 +702,11 @@
       const ok = pool.filter(s => !C.legsWithoutDrills(others.concat(s.text)).length);
       if (ok.length) pool = ok;
     }
+    { const notRejected = pool.filter(s => !rejected.has(C.feedbackKey(phase, s.fingerprint))); if (notRejected.length) pool = notRejected; }
     const last = s => C.lastUseDays(hist, s.fingerprint, lk, s.phase, card.slot.date);
     // Različice z zamenjano vajo imajo manjšo težo kot serije iz knjižnice (razen če drugih ni dovolj).
     const nLib = pool.filter(s => !s.swapFrom).length;
-    const weight = s => { if (phase === 'vaje') return C.drillWeight(s, hist, lk, card.slot.date, S.settings) * (s.swapFrom && nLib >= 4 ? 0.3 : 1); const d = last(s); return d === null ? 40 : Math.min(d, 60) + 1; };
+    const weight = s => C.dislikeFactor(s, S.dislikes) * (phase === 'vaje' ? C.drillWeight(s, hist, lk, card.slot.date, S.settings) * (s.swapFrom && nLib >= 4 ? 0.3 : 1) : (d => (d === null ? 40 : Math.min(d, 60) + 1))(last(s)));
     return { pool, weight, last };
   }
   function weightedRandom(pool, weight) {
@@ -724,7 +733,7 @@
       wantDistance: phase === 'vaje' ? wantDrillDistance(card, idx) : null,
       meters: meters || null,
       level: levelKey(card.slot.levels), library: S.library, history: historyExcluding(card.slot), dict: S.dict, drills: S.codes,
-      exclude: card.items.map(i => C.fingerprint(i.text)), sprint, only50: !!card.joint && phase === 'glavna', exampleMains: exS.mains, exampleLong: exS.longMains, settings: S.settings, date: card.slot.date,
+      exclude: card.items.map(i => C.fingerprint(i.text)).concat(Array.from(card.rejected || []).map(k => k.slice(k.indexOf('|') + 1))), sprint, only50: !!card.joint && phase === 'glavna', exampleMains: exS.mains, exampleLong: exS.longMains, settings: S.settings, date: card.slot.date,
       others: card.items.filter((x, j) => j !== idx).map(i => i.text)
     });
   }
@@ -740,8 +749,40 @@
     if (it.phase === 'glavna') fitLengthWithNote(card);
     rerenderCard(key);
   }
+  /** ↻: najprej vpraša, ali serija ni všeč (generator jo bo predlagal redkeje) ali danes samo ne paše. */
+  function askSwap(card, it, idx, key, wrap) {
+    const open = wrap.querySelector('.tr-swapask');
+    if (open) { open.remove(); return; }
+    if (!it.text.trim()) { swapItem(card, idx, key); return; }
+    const box = document.createElement('div');
+    box.className = 'tr-swapask';
+    box.innerHTML = `<span>Zakaj menjaš?</span>
+      <button type="button" class="tr-ico" data-why="ni_vsec" title="Generator jo bo predlagal redkeje">👎 Ni mi všeč</button>
+      <button type="button" class="tr-ico" data-why="druga" title="Samo zamenjaj, brez ocene">↻ Danes ne paše</button>
+      <button type="button" class="tr-ico" data-why="preklic" aria-label="Prekliči">✕</button>`;
+    wrap.querySelector('.tr-item-head').after(box);
+    box.querySelector('[data-why=druga]').focus();
+    box.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-why]');
+      if (!b) return;
+      box.remove();
+      if (b.dataset.why === 'preklic') return;
+      if (b.dataset.why === 'ni_vsec') await recordDislike(it);
+      swapItem(card, idx, key);
+    });
+  }
+  async function recordDislike(it) {
+    const fp = C.fingerprint(it.text);
+    const k = C.feedbackKey(it.phase, fp);
+    S.dislikes.set(k, (S.dislikes.get(k) || 0) + 1);
+    const { error } = await sb.from('training_set_feedback').insert({
+      trainer_id: S.trainer.id, phase: it.phase, fingerprint: fp, text: it.text, set_id: it.set_id || null, kind: 'ni_vsec'
+    });
+    if (error) banner('Ocena ni shranjena: ' + error.message, true);
+  }
   function swapItem(card, idx, key) {
     const it = card.items[idx];
+    if (it.text.trim()) { card.rejected = card.rejected || new Set(); card.rejected.add(C.feedbackKey(it.phase, C.fingerprint(it.text))); }
     let { pool, weight } = libraryPool(card, it.phase, idx);
     if (!pool.length) { alert('V knjižnici ni druge primerne serije za to fazo. Poskusi s ★ (nova serija).'); return; }
     // Glavna serija: takšna dolžina, da se trening izide v ciljne metre.

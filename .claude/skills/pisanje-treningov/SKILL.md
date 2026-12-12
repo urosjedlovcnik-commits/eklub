@@ -112,6 +112,7 @@ Ocena **8 ali več = zgled**. Če je označen vidik, je zgled samo ta del, sicer
 - Glavna za A naj bo v večini primerov do 1100 m, občasno (približno vsaka deseta) je lahko tudi daljša. Daljše zglede po zgradbi posnemaj le redko.
 - Zgled posnemaj po zgradbi, ne prepisuj ga: pravila 60 in 28 dni veljajo tudi zanj.
 - Nizke ocene z opombo preberi kot odziv in jih po pogovoru s trenerjem vpiši v dnevnik.
+- **↻ vpraša, zakaj menjaš:** »Ni mi všeč« se shrani (`training_set_feedback`) in generator ter ↻ to serijo 6 mesecev predlagata redkeje (×0,35 na oceno); »Danes ne paše« samo zamenja. Zamenjane serije se na isti kartici ne vrnejo. Pred sestavljanjem preberi tudi te ocene: `select phase, text, created_at from training_set_feedback where kind = 'ni_vsec' order by created_at desc`.
 
 ## Dnevnik odzivov
 
@@ -137,6 +138,7 @@ Ocena **8 ali več = zgled**. Če je označen vidik, je zgled samo ta del, sicer
 | 11. 12. 2026 | A | Pri `4x50 PL 1x 6-3-6 1x SHARK 1` ni pisalo KV. | KV dodan v 8 kravl serij v knjižnici, podvojena `8x25 PACMAN` izklopljena; generator jih veže na staro zgodovino (`drillKey`). |
 | 12. 12. 2026 | A | Nova ★ serija `8x25 PL 4x HV RRU 90° 4x HV RRU`: pri drugem HV RRU manjka, ali so roke ob telesu ali na gladini. | HV RRU vedno z Z, OT ali 90° (`badCycle`, `NEW_PARTS`). |
 | 12. 12. 2026 | A | `↓HN RRU 90°` ne more biti skupaj. | Ali `HV RRU 90°` ali `HN RZ`/`HN 90°`; noge + RRU zavrne `badCycle`. |
+| 12. 12. 2026 | vsi | Ko osvežim (↻), mi večkrat vrne serijo, ki sem jo že zamenjal. Naj ↻ vpraša, ali mi serija ni všeč, da jo predlaga manjkrat. | Izbirnik ob ↻ (Ni mi všeč / Danes ne paše), zamenjane serije se na kartici ne vrnejo. |
 
 ## Kaj upošteva generator
 
@@ -154,6 +156,7 @@ Ocena **8 ali več = zgled**. Če je označen vidik, je zgled samo ta del, sicer
 | Vaja in ogrevalna 28 dni (`vaje_repeat_days`, `ogrevalna_repeat_days`); skoraj enaka ogrevalna šteje za isto (`warmKey`) | da |
 | 75 po 25 brez ponovljenega dela, nove ★ ogrevalne samo `N/V/CT` (`badCycle`, `newWarmup`) | da |
 | HV RRU s položajem roke, noge + RRU ne (`badCycle`; knjižnica, ↻, ★, opozorilo) | da |
+| »Ni mi všeč« zmanjša težo serije (`dislikeFactor`, `feedbackKey`); ↻ ne vrne že zamenjanih (`card.rejected`) | da |
 | Zamenjava glavne: primerna dolžina, nato nova ★ glavna potrebne dolžine (`mainNeed`, `suggestNewSet` z `meters`), šele nato samodejna dopolnitev (`fitLength`) | da |
 | VB1T samo 4x, 8x … (`badCycle`; knjižnica, zamenjava, nove ★, opozorilo pri seriji) | da |
 | Posamezna vaja 21 dni in ne dvakrat v treningu (`drillParts`, `recentParts`, `sharedParts`; generator, ↻, ★, opozorilo); prsne `1-2`, `1-3` … in `PV` = `P`; različice (SHARK 1/2/3) v istem treningu kot ista vaja | da |

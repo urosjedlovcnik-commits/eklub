@@ -576,6 +576,19 @@
     }
     return k;
   }
+  /** Ključ serije za oceno »ni mi všeč«: vaje brez števila ponovitev, ogrevalna kot skoraj enaka, ostalo po odtisu. */
+  function feedbackKey(phase, fp) {
+    return phase + '|' + (phase === 'vaje' ? drillKey(fp) : phase === 'ogrevalna' ? warmKey(fp) : String(fp || ''));
+  }
+  /**
+   * Serija, ki trenerju ni bila všeč (↻ »Ni mi všeč«), ima manjšo težo: 0,35 na vsako oceno, a nikoli 0.
+   * dislikes: Map feedbackKey -> število ocen (zadnjih 6 mesecev).
+   */
+  function dislikeFactor(s, dislikes) {
+    if (!dislikes || !dislikes.size || !s) return 1;
+    const n = dislikes.get(feedbackKey(s.phase, s.fingerprint || fingerprint(s.text))) || 0;
+    return Math.max(0.05, Math.pow(0.35, n));
+  }
   function lastUseDays(history, fp, level, phase, date) {
     let best = null;
     const wk = phase === 'ogrevalna' ? warmKey(fp) : null;
@@ -1559,7 +1572,8 @@
     // Serije iz zgledov (ocena 8+) in glavne s podobno zgradbo imajo prednost; pravila o ponavljanju ostanejo.
     const ex = exampleSets(opts.examples, lk, settings);
     const likedMains = (EXAMPLE_MAINS[lk] || []).concat(ex.mains);
-    const exBoost = s => {
+    const exBoost = s => dislikeFactor(s, opts.dislikes) * exBoostRaw(s);
+    const exBoostRaw = s => {
       const r = ex.keys.get(s.phase + '|' + (s.phase === 'vaje' ? drillKey(s.fingerprint) : s.fingerprint));
       if (r) return 1 + (r - 6) * 0.5;
       if (s.phase !== 'glavna' || !likedMains.some(m => likeStructure(s.text, m))) return 1;
@@ -1794,6 +1808,6 @@
     buildDict, parseLine, parseText, toStructure, normalizeText, fingerprint, stripTargets, addTargets, bVariant,
     estimateMinutes, parseTime, formatTime, libraryFromTrainings, generateTraining, arrangeOrder,
     weekSlots, historyFromTraining, historyLevel, lastUseDays, lastDrillDays, drillKey, setFormat, drillDistance, sameDistancePairs,
-    availableDrills, drillWeight, suggestNewSet, onlyFifties, jointStatus, jointLevel, apneaKinds, isApnea, apneaRepeat, apneaPairUsed, weeklyOnceUsed, weekRuleIssues, invalidDrill, needsFins, withFins, needsFins, withFins, lineRole, likeStructure, likeMain, exampleSets, EXAMPLE_MAINS, drillStrokes, splitStrokes, orderDrills, exclusiveConflict, exclusiveTooSoon, lastExclusiveDays, tidyText, unevenSides, badCycle, explainText, drillParts, recentParts, sharedParts, warmKey, drillSlots, swapVariants,strokeUse, legsWithoutDrills, maxMeters, longestMaxLine, overMaxDistance, isSprintTexts, isSprintMain, addDays, daysBetween, weekday, mulberry32
+    availableDrills, drillWeight, suggestNewSet, onlyFifties, jointStatus, jointLevel, apneaKinds, isApnea, apneaRepeat, apneaPairUsed, weeklyOnceUsed, weekRuleIssues, invalidDrill, needsFins, withFins, needsFins, withFins, lineRole, likeStructure, likeMain, exampleSets, EXAMPLE_MAINS, drillStrokes, splitStrokes, orderDrills, exclusiveConflict, exclusiveTooSoon, lastExclusiveDays, tidyText, unevenSides, badCycle, explainText, drillParts, recentParts, sharedParts, warmKey, feedbackKey, dislikeFactor, drillSlots, swapVariants,strokeUse, legsWithoutDrills, maxMeters, longestMaxLine, overMaxDistance, isSprintTexts, isSprintMain, addDays, daysBetween, weekday, mulberry32
   };
 });
