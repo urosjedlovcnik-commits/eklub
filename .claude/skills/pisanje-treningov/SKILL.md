@@ -139,6 +139,7 @@ Ocena **8 ali več = zgled**. Če je označen vidik, je zgled samo ta del, sicer
 | 12. 12. 2026 | A | Nova ★ serija `8x25 PL 4x HV RRU 90° 4x HV RRU`: pri drugem HV RRU manjka, ali so roke ob telesu ali na gladini. | HV RRU vedno z Z, OT ali 90° (`badCycle`, `NEW_PARTS`). |
 | 12. 12. 2026 | A | `↓HN RRU 90°` ne more biti skupaj. | Ali `HV RRU 90°` ali `HN RZ`/`HN 90°`; noge + RRU zavrne `badCycle`. |
 | 12. 12. 2026 | vsi | Ko osvežim (↻), mi večkrat vrne serijo, ki sem jo že zamenjal. Naj ↻ vpraša, ali mi serija ni všeč, da jo predlaga manjkrat. | Izbirnik ob ↻ (Ni mi všeč / Danes ne paše), zamenjane serije se na kartici ne vrnejo. |
+| 14. 12. 2026 | A+B | Ogrevalno piramido (`100 K + 75 P + 50 H + 25 D + 25 D + 50 H + 75 P + 100 K`) je spremenil: ista piramida, izmenično cela tehnika in vaje. Glavno (šprinterska, 1000 m) je zamenjal z `2x( 2x100 @2' / 4x50 @1' ) NEGATIVE SPLIT 1x VL 1x NORMALNO` (druga polovica vsake ponovitve hitreje), B enako kot A. | Trening v bazi popravljen na izvedeno (2150 m), obe seriji v knjižnici (`rocno`). Piramida z izmenično CT/VAJE je dobra različica ogrevalne. |
 
 ## Kaj upošteva generator
 
