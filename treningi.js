@@ -351,6 +351,18 @@
     const byDate = new Map();
     slots.forEach(s => { if (!byDate.has(s.date)) byDate.set(s.date, []); byDate.get(s.date).push(s); });
     view.innerHTML = '';
+    // Varovalka: na dan z več treningi (sreda: A in C) je shranjen le del.
+    const missing = [];
+    byDate.forEach((list, date) => {
+      const saved = list.filter(savedFor), unsaved = list.filter(sl => !savedFor(sl));
+      if (saved.length && unsaved.length) missing.push(`${DAYS[C.weekday(date)]}, ${fmtDate(date)}: shranjen je samo ${saved.map(sl => sl.levels.join('+')).join(', ')}, ${unsaved.map(sl => sl.levels.join('+')).join(', ')} še ni`);
+    });
+    if (missing.length) {
+      const warn = document.createElement('div');
+      warn.className = 'tr-banner warn';
+      warn.innerHTML = '<strong>⚠ Manjka shranjen trening.</strong> ' + missing.map(esc).join(' · ') + '. Potrdi ga, sicer se predlog ob zaprtju strani izgubi.';
+      view.appendChild(warn);
+    }
     byDate.forEach((list, date) => {
       const day = document.createElement('div');
       day.className = 'tr-day';
@@ -411,7 +423,7 @@
       <div class="tr-card-head">
         <div><div class="tr-card-title">Nivo ${esc(title)}${card.joint ? ' · skupni trening' : ''}</div>
           <div class="tr-sub">${esc(DAYS[C.weekday(slot.date)])} ${fmtDate(slot.date)}</div></div>
-        <div><span class="tr-badge ${esc(card.status)}">${esc(statusLabel)}</span>${card.dirty && card.dbId ? ' <span class="tr-badge">neshranjeno</span>' : ''}</div>
+        <div><span class="tr-badge ${esc(card.status)}">${esc(statusLabel)}</span>${card.dirty && card.dbId ? ' <span class="tr-badge">neshranjeno</span>' : ''}${card.dbId ? '' : ' <span class="tr-badge nishranjen">ni shranjen</span>'}</div>
       </div>
       ${card.notes && card.notes.length ? `<div class="tr-chips">${card.notes.map(n => `<span class="tr-chip info">${esc(n)}</span>`).join('')}</div>` : ''}
       ${ji.possible || card.joint ? `<label class="tr-joint"><input type="checkbox" data-act="joint"${card.joint ? ' checked' : ''}> Skupni trening A+B (glavna samo iz 50 m)</label>` : ''}
@@ -657,57 +669,25 @@
     old.replaceWith(renderCard(card.slot));
   }
 
-  /** Zamenja vrstico s povsem novo serijo, ki čaka na pregled. */
-  /** Serije iz knjižnice, ki pridejo v poštev za fazo na kartici (idx = vrstica, ki jo menjaš; -1 = nova vrstica). */
+  /** Serije iz knjižnice, ki pridejo v poštev za fazo na kartici (idx = vrstica, ki jo menjaš; -1 = nova vrstica). Pravila so v C.swapCandidates. */
   function libraryPool(card, phase, idx) {
     const lk = levelKey(card.slot.levels);
     const hist = historyExcluding(card.slot);
-    const used = new Set(card.items.map(i => C.fingerprint(i.text)));
-    // Serije, ki jih je trener na tej kartici že zamenjal z ↻, se ne vrnejo (razen če drugih ni).
-    const rejected = card.rejected || new Set();
-    const others = card.items.filter((x, j) => j !== idx).map(i => i.text);
-    const noApnea = !!C.apneaPairUsed(hist, lk, card.slot.date, S.settings);
-    const saltoUsed = C.weeklyOnceUsed(hist, lk, card.slot.date);
-    let pool = S.library.filter(s => s.phase === phase && (s.levels || []).includes(lk) && !used.has(s.fingerprint) && !C.exclusiveConflict(s.text, others, S.settings) && !C.overMaxDistance(s.text, S.settings) && !C.invalidDrill(s.text, S.settings) && !C.badCycle(s.text) &&
-      !(noApnea && C.isApnea(s.text)) && !(saltoUsed && /\b(SALTO|PREVAL)\b/.test(s.fingerprint)) && !(C.isApnea(s.text) && C.apneaRepeat(others.concat(s.text), hist, lk)));
-    if (phase === 'glavna') {
-      if (card.joint) pool = pool.filter(s => C.onlyFifties(s.text) && s.meters <= 1050);
-      if (card.mainMode === 'ne_sprint') pool = pool.filter(s => !C.isSprintMain(s, S.settings));
-      if (card.mainMode === 'sprint') pool = pool.filter(s => C.isSprintMain(s, S.settings));
-      pool = pool.filter(s => { const d = C.lastUseDays(hist, s.fingerprint, lk, 'glavna', card.slot.date); return d === null || d >= S.settings.main_repeat_days; });
-    }
-    if (phase === 'ogrevalna') {
-      // Ista ogrevalna ne prej kot v 4 tednih (v vseh terminih nivoja).
-      pool = pool.filter(s => { const d = C.lastUseDays(hist, s.fingerprint, lk, 'ogrevalna', card.slot.date); return d === null || d >= S.settings.ogrevalna_repeat_days; });
-    }
-    if (phase === 'vaje') {
-      const keys = new Set(card.items.filter((i, j) => i.phase === 'vaje' && j !== idx).map(i => C.drillKey(C.fingerprint(i.text))));
-      const base = pool;
-      pool = C.availableDrills(base, hist, lk, card.slot.date, S.settings).filter(s => !keys.has(C.drillKey(s.fingerprint)));
-      // Blokirane serije z drugo vajo iste tehnike, ki je bila že uporabljena na takem mestu (★, čakajo na pregled).
-      const swapped = C.swapVariants(base.filter(s => !pool.includes(s)), { library: S.library, history: hist, level: lk, date: card.slot.date, settings: S.settings, noApnea, noSalto: !!saltoUsed, exclude: Array.from(used) })
-        .filter(s => !keys.has(C.drillKey(s.fingerprint)) && !C.exclusiveConflict(s.text, others, S.settings) && !(C.isApnea(s.text) && C.apneaRepeat(others.concat(s.text), hist, lk)));
-      pool = pool.concat(swapped);
-      // A in B: po 25 naj sledi serija po 50 in obratno (če je takšna na voljo).
-      const want = wantDrillDistance(card, idx);
-      if (want) { const alt = pool.filter(s => C.drillDistance(s.text) === want); if (alt.length) pool = alt; }
-    }
-    // Posamezna vaja (KBD, SHARK 1, H RRU 90° …) ne prej kot v 3 tednih in ne dvakrat v istem treningu (v vseh fazah).
-    {
-      const fresh = pool.filter(s => !C.recentParts(s.text, hist, lk, card.slot.date, S.settings).length && !C.sharedParts(s.text, others).length);
-      if (fresh.length || phase === 'vaje') pool = fresh;
-    }
-    if (lk === 'C') {
-      // Raje serija, po kateri noge ne ostanejo brez vaj za isto tehniko.
-      const ok = pool.filter(s => !C.legsWithoutDrills(others.concat(s.text)).length);
-      if (ok.length) pool = ok;
-    }
-    { const notRejected = pool.filter(s => !rejected.has(C.feedbackKey(phase, s.fingerprint))); if (notRejected.length) pool = notRejected; }
+    const items = card.items.map(i => Object.assign({}, i, { meters: itemMeters(i) }));
+    const { lv } = cardTotals(card);
+    const cur = card.items[idx];
+    const r = C.swapCandidates({
+      phase, level: lk, date: card.slot.date, library: S.library, history: hist, settings: S.settings, items, idx,
+      rejected: card.rejected || new Set(), rejectedTexts: card.rejectedTexts || [], dislikes: S.dislikes,
+      mainMode: card.mainMode, joint: card.joint, wantDistance: phase === 'vaje' ? wantDrillDistance(card, idx) : null,
+      mainNeed: phase === 'glavna' && idx >= 0 ? mainNeed(card, idx) : null,
+      range: { min: lv.meters_min, max: lv.meters_max },
+      rest: items.reduce((a, it, j) => (j === idx ? a : a + it.meters), 0),
+      targetMeters: cur ? (cur.origMeters || itemMeters(cur)) : null,
+      targetText: cur ? (cur.origText || cur.text) : null
+    });
     const last = s => C.lastUseDays(hist, s.fingerprint, lk, s.phase, card.slot.date);
-    // Različice z zamenjano vajo imajo manjšo težo kot serije iz knjižnice (razen če drugih ni dovolj).
-    const nLib = pool.filter(s => !s.swapFrom).length;
-    const weight = s => C.dislikeFactor(s, S.dislikes) * (phase === 'vaje' ? C.drillWeight(s, hist, lk, card.slot.date, S.settings) * (s.swapFrom && nLib >= 4 ? 0.3 : 1) : (d => (d === null ? 40 : Math.min(d, 60) + 1))(last(s)));
-    return { pool, weight, last };
+    return { pool: r.pool, weight: r.weight, last, exhausted: r.exhausted };
   }
   function weightedRandom(pool, weight) {
     const total = pool.reduce((a, s) => a + weight(s), 0);
@@ -782,9 +762,23 @@
   }
   function swapItem(card, idx, key) {
     const it = card.items[idx];
-    if (it.text.trim()) { card.rejected = card.rejected || new Set(); card.rejected.add(C.feedbackKey(it.phase, C.fingerprint(it.text))); }
+    if (it.text.trim()) {
+      card.rejected = card.rejected || new Set(); card.rejectedTexts = card.rejectedTexts || [];
+      card.rejected.add(C.feedbackKey(it.phase, C.fingerprint(it.text))); card.rejectedTexts.push(it.text);
+    }
+    const origMeters = it.origMeters || itemMeters(it), origText = it.origText || it.text;
     let { pool, weight } = libraryPool(card, it.phase, idx);
-    if (!pool.length) { alert('V knjižnici ni druge primerne serije za to fazo. Poskusi s ★ (nova serija).'); return; }
+    if (!pool.length) {
+      // Vse primerne serije iz knjižnice so že bile zamenjane: namesto ponavljanja nova ★.
+      const n = it.phase === 'razplavanje' ? null : newSetFor(card, it.phase, idx, it.phase === 'glavna' && C.isSprintMain(it, S.settings), it.phase === 'glavna' && mainNeed(card, idx) ? [mainNeed(card, idx).min, mainNeed(card, idx).max] : null);
+      if (!n) { alert('V knjižnici ni več druge primerne serije za to fazo. Vpiši jo ročno.'); return; }
+      card.items[idx] = Object.assign(itemFrom(card, it.phase, n, true), { origMeters, origText });
+      card.dirty = true;
+      banner('V knjižnici ni več drugih primernih serij, ki jih na tej kartici še nisi zamenjal, zato je predlagana nova ★. Preglej jo, preden jo potrdiš.');
+      if (it.phase === 'glavna') fitLengthWithNote(card);
+      rerenderCard(key);
+      return;
+    }
     // Glavna serija: takšna dolžina, da se trening izide v ciljne metre.
     if (it.phase === 'glavna') {
       const need = mainNeed(card, idx);
@@ -803,7 +797,7 @@
         pool = fitMainPool(card, idx, pool);
       }
     }
-    card.items[idx] = itemFrom(card, it.phase, weightedRandom(pool, weight), false);
+    card.items[idx] = Object.assign(itemFrom(card, it.phase, weightedRandom(pool, weight), false), { origMeters, origText });
     card.dirty = true;
     if (it.phase === 'glavna') fitLengthWithNote(card);
     rerenderCard(key);
@@ -1609,5 +1603,10 @@
     if (all) all.addEventListener('click', () => { if (confirm(`Dodam ${pending.length} kratic v šifrant?`)) addCodes(pending); });
   }
 
+  window.addEventListener('beforeunload', (e) => {
+    if (!Array.from(S.cards.values()).some(card => card.dirty)) return;
+    e.preventDefault();
+    e.returnValue = '';
+  });
   document.addEventListener('DOMContentLoaded', init);
 })();

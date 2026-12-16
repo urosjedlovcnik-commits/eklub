@@ -166,7 +166,7 @@
         const key = String(k).toUpperCase();
         if (!dict.has(key)) dict.set(key, entry);
         // Deli večbesedne kratice (npr. DN 360, H SPIN) niso neznane besede.
-        if (key.includes(' ')) key.split(/\s+/).forEach(w => { if (w.length > 2 && !/^\d/.test(w)) phraseWords.push([w, entry]); });
+        if (key.includes(' ')) key.split(/\s+/).forEach(w => { if (w.length > 2 && /[A-ZČŠŽ]/.test(w)) phraseWords.push([w, entry]); });
       });
     };
     (dbCodes || []).forEach(c => add(c, 'db'));
@@ -990,7 +990,7 @@
     (t.match(/ [KHDP]N(?= )/g) || []).forEach(x => legs.add(x[1]));
     if (/ (KV|KZ|VATERPOLO|SHARK|PACMAN|KBD) | K (RRU|SHARK|6-3-6|VISOK|PACMAN|STEGR|2-2) /.test(t)) drills.add('K');
     if (/ (HV|HZ) | H (RRU|6-1|3-1|6-3-6|HITLER) /.test(t)) drills.add('H');
-    if (/ (DV|DZ|METULJČEK|ORKA|BIONDI) | D (DIH|\d-\d)/.test(t)) drills.add('D');
+    if (/ (DV|DZ|METULJČEK|ORKA|BIONDI|\dD-\dP) | D (DIH|\d-\d|\dSCULL)/.test(t)) drills.add('D');
     if (/ (PV|PD|PPV|KRAJŠANJE) | P (\d-\d|ČIM DLJE|KRAJŠANJE)/.test(t) && !/ [KDH]N PV /.test(t)) drills.add('P');
     if (/ RRU /.test(t) && !/ (HV|H) RRU /.test(t)) drills.add('K');
     return { legs, drills };
@@ -1519,6 +1519,128 @@
     return { possible, gap, sameMonth, tooSoon: gap !== null && gap < j.min_gap_days, due: possible && !sameMonth && (gap === null || gap >= j.min_gap_days) };
   }
 
+  /** Najbližji šprinterski trening nivoja (pred ali po datumu), v dneh; null = ga ni. */
+  function nearestSprintDays(history, level, date) {
+    let best = null;
+    for (const h of history) {
+      if (h.level !== level || h.phase !== 'glavna' || h.main_type !== 'sprint' || h.date === date) continue;
+      const d = Math.abs(daysBetween(h.date, date));
+      if (best === null || d < best) best = d;
+    }
+    return best;
+  }
+
+  /**
+   * Kandidati za ↻ (zamenjava vrstice iz knjižnice).
+   * Najprej trda pravila (ponovitve, vaje, apnea …), nato brez že zamenjanih serij in šele nato želje
+   * (dolžina, 25/50, vrsta glavne), ki se sprostijo, če bi ostalo prazno. Že zamenjanih ne vrne nikoli:
+   * exhausted = true pomeni, da v knjižnici ni več drugih (predlagaj novo ★).
+   * o: { phase, level, date, library, history, settings, items, idx, rejected, rejectedTexts, dislikes, mainMode, joint, wantDistance,
+   *      mainNeed {min,max}, range {min,max} (metri treninga), rest (metri brez te vrstice), targetText/targetMeters (prvotna serija v vrstici) }
+   */
+  function swapCandidates(o) {
+    const settings = Object.assign({}, DEFAULT_SETTINGS, o.settings || {});
+    const { phase, level: lk, date } = o;
+    const hist = o.history || [];
+    const items = o.items || [];
+    const cur = items[o.idx] || null;
+    // Primerjava s prvotno serijo v tej vrstici (pred prvim ↻), da se predlogi ne oddaljijo od nje.
+    const ref = cur && o.targetText ? { phase, text: o.targetText, meters: o.targetMeters || cur.meters, main_type: cur.main_type } : cur;
+    const others = items.filter((x, j) => j !== o.idx).map(i => i.text);
+    const used = new Set(items.map(i => fingerprint(i.text)));
+    const rejected = o.rejected || new Set();
+    const noApnea = !!apneaPairUsed(hist, lk, date, settings);
+    const saltoUsed = weeklyOnceUsed(hist, lk, date);
+    const lib = o.library || [];
+    let pool = lib.filter(s => s.phase === phase && (s.levels || []).includes(lk) && !used.has(s.fingerprint) && !exclusiveConflict(s.text, others, settings) && !overMaxDistance(s.text, settings) && !invalidDrill(s.text, settings) && !badCycle(s.text) &&
+      !(noApnea && isApnea(s.text)) && !(saltoUsed && /\b(SALTO|PREVAL)\b/.test(s.fingerprint)) && !(isApnea(s.text) && apneaRepeat(others.concat(s.text), hist, lk)));
+    if (phase === 'glavna') {
+      if (o.joint) pool = pool.filter(s => onlyFifties(s.text) && s.meters <= 1050);
+      if (o.mainMode === 'ne_sprint') pool = pool.filter(s => !isSprintMain(s, settings));
+      if (o.mainMode === 'sprint') pool = pool.filter(s => isSprintMain(s, settings));
+      // Samodejno: šprint ne bliže kot sprint_min_gap_days drugemu šprinterskemu treningu nivoja (tudi v istem tednu naprej).
+      if ((o.mainMode || 'auto') === 'auto') {
+        const near = nearestSprintDays(hist, lk, date);
+        if (near !== null && near < settings.sprint_min_gap_days) pool = pool.filter(s => !isSprintMain(s, settings));
+      }
+      pool = pool.filter(s => mainAvailability(s, hist, lk, date, settings).ok);
+    }
+    if (phase === 'ogrevalna') {
+      pool = pool.filter(s => { const d = lastUseDays(hist, s.fingerprint, lk, 'ogrevalna', date); return d === null || d >= settings.ogrevalna_repeat_days; });
+    }
+    if (phase === 'vaje') {
+      const keys = new Set(items.filter((i, j) => i.phase === 'vaje' && j !== o.idx).map(i => drillKey(fingerprint(i.text))));
+      const base = pool;
+      pool = availableDrills(base, hist, lk, date, settings).filter(s => !keys.has(drillKey(s.fingerprint)));
+      const swapped = swapVariants(base.filter(s => !pool.includes(s)), { library: lib, history: hist, level: lk, date, settings, noApnea, noSalto: !!saltoUsed, exclude: Array.from(used) })
+        .filter(s => !keys.has(drillKey(s.fingerprint)) && !exclusiveConflict(s.text, others, settings) && !(isApnea(s.text) && apneaRepeat(others.concat(s.text), hist, lk)));
+      pool = pool.concat(swapped);
+      // Podobna serija: trenutna serija z eno drugo vajo na istem mestu (★, čaka na pregled).
+      if (ref && ref.text.trim()) {
+        const fp0 = fingerprint(ref.text);
+        const own = swapVariants([{ phase: 'vaje', levels: [lk], text: ref.text, fingerprint: fp0, meters: ref.meters }], { library: lib, history: hist, level: lk, date, settings, noApnea, noSalto: !!saltoUsed, exclude: Array.from(used), perSet: 4 })
+          .filter(s => !keys.has(drillKey(s.fingerprint)) && !pool.some(x => x.fingerprint === s.fingerprint) && !exclusiveConflict(s.text, others, settings) && !(isApnea(s.text) && apneaRepeat(others.concat(s.text), hist, lk)))
+          .map(s => Object.assign(s, { similar: true }));
+        pool = pool.concat(own);
+      }
+    }
+    {
+      const fresh = pool.filter(s => !recentParts(s.text, hist, lk, date, settings).length && !sharedParts(s.text, others).length);
+      if (fresh.length || phase === 'vaje') pool = fresh;
+    }
+    // Že zamenjanih na tej kartici ne vrne.
+    pool = pool.filter(s => !rejected.has(feedbackKey(phase, s.fingerprint)));
+    // Zamenjava ne sme trening podaljšati čez zgornjo mejo (razen če nova serija ni daljša od trenutne).
+    if (phase !== 'glavna' && o.range && o.rest != null) pool = pool.filter(s => o.rest + s.meters <= o.range.max || (cur && s.meters <= (cur.meters || 0)));
+    const exhausted = !pool.length;
+    // Želje: vsaka velja le, če po njej še kaj ostane.
+    const prefer = (fn) => { const p = pool.filter(fn); if (p.length) pool = p; };
+    if (phase === 'glavna' && ref && ref.text.trim() && (o.mainMode || 'auto') === 'auto') {
+      const wasSprint = isSprintMain(ref, settings);
+      prefer(s => isSprintMain(s, settings) === wasSprint);
+    }
+    if (phase === 'glavna' && o.mainNeed) prefer(s => s.meters >= o.mainNeed.min && s.meters <= o.mainNeed.max);
+    // Ne vaja iz serije, ki jo je trener na tej kartici že zamenjal (npr. KBD v drugi obliki).
+    if (o.rejectedTexts && o.rejectedTexts.length) prefer(s => s.similar || !sharedParts(s.text, o.rejectedTexts).length);
+    if ((phase === 'vaje' || phase === 'zakljucek') && ref && ref.text.trim()) {
+      // Vaje in zaključek: brez šprinta (!, MAX), če ga trenutna serija nima; ista tehnika kot trenutna.
+      const fast = t => /!|\bMAX\b/i.test(t);
+      if (!fast(ref.text)) prefer(s => !fast(s.text));
+      const st = drillStrokes(ref.text);
+      if (st.size) prefer(s => Array.from(drillStrokes(s.text)).some(x => st.has(x)));
+    }
+    if (phase === 'vaje' && ref && ref.text.trim()) {
+      // Vaje skoraj vedno s plavutkami (razen prsnih, scullinga, malih lopatk).
+      const up = ref.text.toUpperCase();
+      if (/\bPL\b/.test(up) || !/\b(P|PV|PN|PD|PPV|SCULLING|POPAJ|ML|BREZ)\b/.test(up)) prefer(s => /\bPL\b/.test(s.text.toUpperCase()));
+    }
+    if (phase !== 'glavna') {
+      // Trening ostane v ciljnih metrih; dolžina blizu prvotne serije v tej vrstici (ne zadnje zamenjave).
+      if (o.range && o.rest != null) prefer(s => o.rest + s.meters >= o.range.min && o.rest + s.meters <= o.range.max);
+      const m = o.targetMeters || (ref && ref.meters) || 0;
+      if (m) prefer(s => Math.abs(s.meters - m) <= Math.max(100, 0.25 * m));
+    }
+    if (phase === 'vaje' && o.wantDistance) prefer(s => drillDistance(s.text) === o.wantDistance);
+    if (lk === 'C') prefer(s => !legsWithoutDrills(others.concat(s.text)).length);
+    const nLib = pool.filter(s => !s.swapFrom).length;
+    // Podobnost s trenutno serijo: ↻ naj ponudi podobno serijo (malo drugačne vaje, preoblikovano), ne čisto drugačne.
+    const curFormat = ref && ref.text.trim() ? setFormat(ref.text) : null;
+    const curDist = ref && phase === 'vaje' ? drillDistance(ref.text) : null;
+    const similarity = s => {
+      if (!curFormat) return 1;
+      if (s.similar) return 3;
+      let f = 1;
+      if (setFormat(s.text) === curFormat) f *= 1.6;
+      else if (curDist && drillDistance(s.text) === curDist) f *= 1.3;
+      if (phase === 'glavna' && likeStructure(s.text, ref.text)) f *= 1.6;
+      return f;
+    };
+    const weight = s => dislikeFactor(s, o.dislikes) * similarity(s) * (phase === 'vaje'
+      ? drillWeight(s, hist, lk, date, settings) * (s.swapFrom && !s.similar && nLib >= 4 ? 0.3 : 1)
+      : (d => (d === null ? 40 : Math.min(d, 60) + 1))(lastUseDays(hist, s.fingerprint, lk, s.phase, date)));
+    return { pool, weight, exhausted };
+  }
+
   function mainAvailability(set, history, level, date, settings) {
     const d = lastUseDays(history, set.fingerprint, level, 'glavna', date);
     const repeat = settings.main_repeat_days;
@@ -1808,6 +1930,6 @@
     buildDict, parseLine, parseText, toStructure, normalizeText, fingerprint, stripTargets, addTargets, bVariant,
     estimateMinutes, parseTime, formatTime, libraryFromTrainings, generateTraining, arrangeOrder,
     weekSlots, historyFromTraining, historyLevel, lastUseDays, lastDrillDays, drillKey, setFormat, drillDistance, sameDistancePairs,
-    availableDrills, drillWeight, suggestNewSet, onlyFifties, jointStatus, jointLevel, apneaKinds, isApnea, apneaRepeat, apneaPairUsed, weeklyOnceUsed, weekRuleIssues, invalidDrill, needsFins, withFins, needsFins, withFins, lineRole, likeStructure, likeMain, exampleSets, EXAMPLE_MAINS, drillStrokes, splitStrokes, orderDrills, exclusiveConflict, exclusiveTooSoon, lastExclusiveDays, tidyText, unevenSides, badCycle, explainText, drillParts, recentParts, sharedParts, warmKey, feedbackKey, dislikeFactor, drillSlots, swapVariants,strokeUse, legsWithoutDrills, maxMeters, longestMaxLine, overMaxDistance, isSprintTexts, isSprintMain, addDays, daysBetween, weekday, mulberry32
+    availableDrills, drillWeight, suggestNewSet, onlyFifties, jointStatus, jointLevel, apneaKinds, isApnea, apneaRepeat, apneaPairUsed, weeklyOnceUsed, weekRuleIssues, invalidDrill, needsFins, withFins, needsFins, withFins, lineRole, likeStructure, likeMain, exampleSets, EXAMPLE_MAINS, drillStrokes, splitStrokes, orderDrills, exclusiveConflict, exclusiveTooSoon, lastExclusiveDays, tidyText, unevenSides, badCycle, explainText, drillParts, recentParts, sharedParts, warmKey, feedbackKey, dislikeFactor, swapCandidates, nearestSprintDays, drillSlots, swapVariants,strokeUse, legsWithoutDrills, maxMeters, longestMaxLine, overMaxDistance, isSprintTexts, isSprintMain, addDays, daysBetween, weekday, mulberry32
   };
 });

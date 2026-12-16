@@ -89,6 +89,14 @@ Različica »glavna takoj« (ogrevalna → glavna → 50 RAZP → vaje) je mogo�
 - **Prvi pristop:** če v knjižnici ni glavne primerne dolžine, predlagaj novo, inovativno glavno serijo (★) točno potrebne dolžine. Pri A in B največ okrog 1250 m, pri C največ okrog 350 m.
 - Šele če tudi to ne gre (npr. bi morala biti glavna predolga), se trening samodejno dopolni: zaključno razplavanje 50/100, zaključek iz knjižnice ali ena do dve seriji vaj (po pravilih zgoraj). Kaj je bilo dodano, pove sporočilo na vrhu strani.
 
+## Zamenjava serije (↻)
+
+- **↻ ponudi podobno serijo**, ne čisto drugačne: isto tehniko, podobno dolžino in obliko (npr. `8x25` → `8x25`), pri vajah s plavutkami. Lahko je ista serija z eno drugo vajo na istem mestu (★) ali malo preoblikovana. Ne šprint namesto vaj, ne druga tehnika, ne bistveno daljša ali krajša.
+- Primerja se s prvotno serijo v vrstici (pred prvim ↻), da se predlogi po več klikih ne oddaljijo.
+- Že zamenjane serije in njihove vaje v drugi obliki (npr. `KBD`) se na isti kartici ne vrnejo. Ko primernih v knjižnici zmanjka, ↻ predlaga novo ★ namesto ponavljanja.
+- Glavna ostane iste vrste (šprint ali ne). Šprint ne bliže kot 14 dni drugemu šprinterskemu treningu nivoja, tudi naprej v istem tednu. Dolžina tako, da je trening v ciljnih metrih.
+- Zamenjava nobene serije ne sme podaljšati treninga čez zgornjo mejo.
+
 ## Skupni trening A+B
 
 Enkrat v koledarskem mesecu ob četrtku, vsaj 3 tedne po prejšnjem. A in B plavata isto, glavna je samo iz 50 m dolžin, brez ciljnih časov. **Trening je malo krajši: 2000–2200 m**, zato je glavna največ okrog 1000 m.
@@ -140,6 +148,9 @@ Ocena **8 ali več = zgled**. Če je označen vidik, je zgled samo ta del, sicer
 | 12. 12. 2026 | A | `↓HN RRU 90°` ne more biti skupaj. | Ali `HV RRU 90°` ali `HN RZ`/`HN 90°`; noge + RRU zavrne `badCycle`. |
 | 12. 12. 2026 | vsi | Ko osvežim (↻), mi večkrat vrne serijo, ki sem jo že zamenjal. Naj ↻ vpraša, ali mi serija ni všeč, da jo predlaga manjkrat. | Izbirnik ob ↻ (Ni mi všeč / Danes ne paše), zamenjane serije se na kartici ne vrnejo. |
 | 14. 12. 2026 | A+B | Ogrevalno piramido (`100 K + 75 P + 50 H + 25 D + 25 D + 50 H + 75 P + 100 K`) je spremenil: ista piramida, izmenično cela tehnika in vaje. Glavno (šprinterska, 1000 m) je zamenjal z `2x( 2x100 @2' / 4x50 @1' ) NEGATIVE SPLIT 1x VL 1x NORMALNO` (druga polovica vsake ponovitve hitreje), B enako kot A. | Trening v bazi popravljen na izvedeno (2150 m), obe seriji v knjižnici (`rocno`). Piramida z izmenično CT/VAJE je dobra različica ogrevalne. |
+| 16. 12. 2026 | A | Trening A za sredo ni bil shranjen (shranjen je bil samo C), zato ga ni bilo. Želi varovalko, ko je v terminu shranjen le en trening. | Opozorilo v tednu, oznaka »ni shranjen« na kartici, opozorilo brskalnika pred zaprtjem strani z nepotrjenimi predlogi. |
+| 16. 12. 2026 | A | ↻ je večkrat vrnil isto serijo, predlagal šprinte in serije napačne dolžine. Naj da podobno serijo: malo spremenjene vaje, malo preoblikovano; pri vajah skoraj vedno plavutke. | Pravila v poglavju Zamenjava serije (↻), `swapCandidates`. |
+| 16. 12. 2026 | A | Vaja `25 DV 3xsculling 1x D CELI ZAVESLAJ 25 2x DELFIN 2XPRSNO` sta dve potrjeni vaji iz videov. | Zapis `4x50 PL 25 D 3SCULL + 25 2D-2P` (trening in knjižnica); kratice iz šifranta, tudi večbesedne s številko (`D 3Scull`). |
 
 ## Kaj upošteva generator
 
@@ -158,6 +169,8 @@ Ocena **8 ali več = zgled**. Če je označen vidik, je zgled samo ta del, sicer
 | 75 po 25 brez ponovljenega dela, nove ★ ogrevalne samo `N/V/CT` (`badCycle`, `newWarmup`) | da |
 | HV RRU s položajem roke, noge + RRU ne (`badCycle`; knjižnica, ↻, ★, opozorilo) | da |
 | »Ni mi všeč« zmanjša težo serije (`dislikeFactor`, `feedbackKey`); ↻ ne vrne že zamenjanih (`card.rejected`) | da |
+| ↻: podobna serija (tehnika, oblika, dolžina, PL, različica z eno drugo vajo), glavna iste vrste in brez šprinta v 14 dneh, v ciljnih metrih, ko zmanjka nova ★ (`swapCandidates`) | da |
+| Varovalka: v dnevu shranjen le del treningov, kartica »ni shranjen«, opozorilo pred zaprtjem strani | da |
 | Zamenjava glavne: primerna dolžina, nato nova ★ glavna potrebne dolžine (`mainNeed`, `suggestNewSet` z `meters`), šele nato samodejna dopolnitev (`fitLength`) | da |
 | VB1T samo 4x, 8x … (`badCycle`; knjižnica, zamenjava, nove ★, opozorilo pri seriji) | da |
 | Posamezna vaja 21 dni in ne dvakrat v treningu (`drillParts`, `recentParts`, `sharedParts`; generator, ↻, ★, opozorilo); prsne `1-2`, `1-3` … in `PV` = `P`; različice (SHARK 1/2/3) v istem treningu kot ista vaja | da |
