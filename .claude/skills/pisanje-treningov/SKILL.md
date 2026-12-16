@@ -150,7 +150,7 @@ Ocena **8 ali več = zgled**. Če je označen vidik, je zgled samo ta del, sicer
 | 14. 12. 2026 | A+B | Ogrevalno piramido (`100 K + 75 P + 50 H + 25 D + 25 D + 50 H + 75 P + 100 K`) je spremenil: ista piramida, izmenično cela tehnika in vaje. Glavno (šprinterska, 1000 m) je zamenjal z `2x( 2x100 @2' / 4x50 @1' ) NEGATIVE SPLIT 1x VL 1x NORMALNO` (druga polovica vsake ponovitve hitreje), B enako kot A. | Trening v bazi popravljen na izvedeno (2150 m), obe seriji v knjižnici (`rocno`). Piramida z izmenično CT/VAJE je dobra različica ogrevalne. |
 | 16. 12. 2026 | A | Trening A za sredo ni bil shranjen (shranjen je bil samo C), zato ga ni bilo. Želi varovalko, ko je v terminu shranjen le en trening. | Opozorilo v tednu, oznaka »ni shranjen« na kartici, opozorilo brskalnika pred zaprtjem strani z nepotrjenimi predlogi. |
 | 16. 12. 2026 | A | ↻ je večkrat vrnil isto serijo, predlagal šprinte in serije napačne dolžine. Naj da podobno serijo: malo spremenjene vaje, malo preoblikovano; pri vajah skoraj vedno plavutke. | Pravila v poglavju Zamenjava serije (↻), `swapCandidates`. |
-| 16. 12. 2026 | A | Vaja `25 DV 3xsculling 1x D CELI ZAVESLAJ 25 2x DELFIN 2XPRSNO` sta dve potrjeni vaji iz videov. | Zapis `4x50 PL 25 D 3SCULL + 25 2D-2P` (trening in knjižnica); kratice iz šifranta, tudi večbesedne s številko (`D 3Scull`). |
+| 16. 12. 2026 | A | Vaja `25 DV 3xsculling 1x D CELI ZAVESLAJ 25 2x DELFIN 2XPRSNO` sta dve potrjeni vaji iz videov. | Plavali so vsakih 50 m eno vajo: `4x50 PL 1x D 3SCULL 1x 2D-2P` (trening in knjižnica); kratice iz šifranta, tudi večbesedne s številko (`D 3Scull`). |
 
 ## Kaj upošteva generator
 
