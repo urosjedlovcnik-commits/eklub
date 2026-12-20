@@ -954,6 +954,15 @@
       if (!m) continue;
       const r = CYCLE_RULES.find(c => c.re.test(m[2].toUpperCase()));
       if (r && +m[1] % r.n !== 0) return `${r.label}: število ponovitev mora biti deljivo s ${r.n} (${r.n}x, ${2 * r.n}x)`;
+      // MBK, MBD, MBP: tri tehnike. Če je vsaka ponovitev (ali kos) ena tehnika, mora biti teh deljivo s 3.
+      // Ponovitev, deljiva s 75 (75, 150 …), že vsebuje vse tri tehnike.
+      const mb = m[2].toUpperCase().match(/(?:^|[\s↑↓+])(?:(\d+)\s+)?(MB[KDPH])\b/);
+      const dist = +line.trim().match(/^\d+\s*[xX]\s*(\d+)/)[1];
+      if (mb && dist % 75 !== 0 && !(mb[1] && +mb[1] % 75 === 0)) {
+        const alt = /[↑↓]/.test(m[2]) || /\b1X\s/i.test(m[2]) ? 2 : 1;
+        const count = +m[1] / alt;
+        if (count % 3 !== 0) return `${mb[2]}: tri tehnike, zato število ponovitev deljivo s 3 (npr. 3x, 6x${alt === 2 ? ' na vsako stran puščice' : ''})`;
+      }
       // 75 po 25 (npr. MBK N/V/CT): vsak del samo enkrat, CT/N/CT ne.
       const parts3 = m[2].toUpperCase().split(/\s+/).find(t => t.split('/').length === 3);
       if (/^\s*\d+\s*[xX]\s*75(?![\d'"])/.test(line) && parts3 && new Set(parts3.split('/')).size < 3) return `75 po 25 (${parts3}): vsak del samo enkrat, npr. N/V/CT`;

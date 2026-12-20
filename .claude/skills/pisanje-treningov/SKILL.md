@@ -64,6 +64,7 @@ Različica »glavna takoj« (ogrevalna → glavna → 50 RAZP → vaje) je mogo�
 - Ista ogrevalna serija se ne ponovi **28 dni (4 tedne)**, v nobenem terminu nivoja. **Skoraj enaka velja za isto:** drugo število ponovitev ali drug vrstni red delov (`6x75 MBK CT/N/V` = `6x75 MBK N/V/CT`).
 - **75 po 25 (`N/V/CT`): vsak del samo enkrat**, praviloma v vrstnem redu noge → vaje → cela tehnika. `CT/N/CT` ne (dvakrat cela tehnika).
 - **`M VB1T` (vsakič brez ene tehnike) ima 4 kombinacije, zato je število ponovitev deljivo s 4:** `4x75 M VB1T` ali `8x75 M VB1T`, nikoli `6x75`. Velja v vseh fazah (tudi kot vrstica v glavni).
+- **`MBK`, `MBD`, `MBP` (mešano brez ene tehnike) imajo tri tehnike.** Če je vsaka ponovitev ena tehnika (po 50 ali 100), je število ponovitev deljivo s 3: `3x50`, `6x50 MBK`, nikoli `4x50 MBK`. Pri puščici ali `1x` velja za vsako stran (`6x50 ↑MBP ↓P`). Ponovitve po 75 ali 150 že vsebujejo vse tri tehnike. Velja v vseh fazah.
 
 ## Razplavanje
 
@@ -151,6 +152,7 @@ Ocena **8 ali več = zgled**. Če je označen vidik, je zgled samo ta del, sicer
 | 16. 12. 2026 | A | Trening A za sredo ni bil shranjen (shranjen je bil samo C), zato ga ni bilo. Želi varovalko, ko je v terminu shranjen le en trening. | Opozorilo v tednu, oznaka »ni shranjen« na kartici, opozorilo brskalnika pred zaprtjem strani z nepotrjenimi predlogi. |
 | 16. 12. 2026 | A | ↻ je večkrat vrnil isto serijo, predlagal šprinte in serije napačne dolžine. Naj da podobno serijo: malo spremenjene vaje, malo preoblikovano; pri vajah skoraj vedno plavutke. | Pravila v poglavju Zamenjava serije (↻), `swapCandidates`. |
 | 16. 12. 2026 | A | Vaja `25 DV 3xsculling 1x D CELI ZAVESLAJ 25 2x DELFIN 2XPRSNO` sta dve potrjeni vaji iz videov. | Plavali so vsakih 50 m eno vajo: `4x50 PL 1x D 3SCULL 1x 2D-2P` (trening in knjižnica); kratice iz šifranta, tudi večbesedne s številko (`D 3Scull`). |
+| 20. 12. 2026 | A | Nova ★ glavna `8x50 ↑K! ↓RAZP` / `4x50 MBK @1'` / `8x50 ↑STIL! ↓RAZP`: `4x50 MBK` ne more biti, ker so tri tehnike. | MBK, MBD, MBP po 50/100: ponovitve deljive s 3 (`badCycle`). |
 
 ## Kaj upošteva generator
 
@@ -172,6 +174,6 @@ Ocena **8 ali več = zgled**. Če je označen vidik, je zgled samo ta del, sicer
 | ↻: podobna serija (tehnika, oblika, dolžina, PL, različica z eno drugo vajo), glavna iste vrste in brez šprinta v 14 dneh, v ciljnih metrih, ko zmanjka nova ★ (`swapCandidates`) | da |
 | Varovalka: v dnevu shranjen le del treningov, kartica »ni shranjen«, opozorilo pred zaprtjem strani | da |
 | Zamenjava glavne: primerna dolžina, nato nova ★ glavna potrebne dolžine (`mainNeed`, `suggestNewSet` z `meters`), šele nato samodejna dopolnitev (`fitLength`) | da |
-| VB1T samo 4x, 8x … (`badCycle`; knjižnica, zamenjava, nove ★, opozorilo pri seriji) | da |
+| VB1T samo 4x, 8x …; MBK/MBD/MBP po 50/100 samo 3x, 6x … (`badCycle`; knjižnica, zamenjava, nove ★, opozorilo pri seriji) | da |
 | Posamezna vaja 21 dni in ne dvakrat v treningu (`drillParts`, `recentParts`, `sharedParts`; generator, ↻, ★, opozorilo); prsne `1-2`, `1-3` … in `PV` = `P`; različice (SHARK 1/2/3) v istem treningu kot ista vaja | da |
 | Zamenjava blokirane vaje z vajo iste tehnike z enakega mesta (`swapVariants`; generator ~25 % izbire, ↻, izbirnik) | da |
