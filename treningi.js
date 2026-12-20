@@ -99,7 +99,8 @@
     const tid = S.trainer.id;
     const zvezek = S.zvezek ? null : fetchZvezek();
     const since = new Date(Date.now() - 183 * 86400000).toISOString();
-    const [codesR, setR, termsR, setsR, trR, drR, ssR, fbR] = await Promise.all([
+    const ownTerms = Array.from(auth.ownTermIds);
+    const [codesR, setR, termsR, setsR, trR, drR, ssR, fbR, offR] = await Promise.all([
       sb.from('training_codes').select('*').eq('active', true).order('category').order('code'),
       sb.from('training_settings').select('settings').eq('trainer_id', tid).maybeSingle(),
       auth.ownTermIds.size ? sb.from('terms').select('*').in('id', Array.from(auth.ownTermIds)) : Promise.resolve({ data: [] }),
@@ -107,7 +108,8 @@
       allRows(() => sb.from('trainings').select('id, term_id, date, levels, status, order_variant, total_meters, notes, rating, liked_phases, rating_note, training_items(id, position, phase, set_id, text, meters, fingerprint, level_variants, notes)').eq('trainer_id', tid).order('date', { ascending: false }).order('id')),
       sb.from('training_drill_suggestions').select('*').eq('trainer_id', tid).eq('status', 'predlog').order('created_at'),
       sb.from('training_set_suggestions').select('*').eq('trainer_id', tid).eq('status', 'predlog').order('created_at'),
-      sb.from('training_set_feedback').select('phase, fingerprint').eq('trainer_id', tid).eq('kind', 'ni_vsec').gte('created_at', since)
+      sb.from('training_set_feedback').select('phase, fingerprint').eq('trainer_id', tid).eq('kind', 'ni_vsec').gte('created_at', since),
+      ownTerms.length ? sb.from('term_status').select('date, term_id, note').eq('status', 'inactive').in('term_id', ownTerms) : Promise.resolve({ data: [] })
     ]);
     // Brez predlogov stran deluje naprej.
     if (drR.error) console.warn('Predlogi vaj niso na voljo:', drR.error.message);
@@ -117,6 +119,9 @@
     // Serije, ki trenerju niso bile všeč (↻ »Ni mi všeč«): generator in ↻ jih predlagata redkeje.
     if (fbR.error) console.warn('Ocene serij niso na voljo:', fbR.error.message);
     S.dislikes = new Map();
+    // Termini, izklopljeni v koledarju (prazniki, počitnice): zanje ni predloga.
+    if (offR.error) console.warn('Izklopljeni termini niso na voljo:', offR.error.message);
+    S.offDays = new Map((offR.error ? [] : (offR.data || [])).map(r => [r.date + '|' + r.term_id, r.note || '']));
     (fbR.error ? [] : (fbR.data || [])).forEach(r => { const k = C.feedbackKey(r.phase, r.fingerprint); S.dislikes.set(k, (S.dislikes.get(k) || 0) + 1); });
     for (const r of [codesR, setR, termsR, setsR, trR]) if (r.error) throw r.error;
     S.codes = codesR.data || [];
@@ -198,7 +203,17 @@
 
   function slotsForWeek() {
     if (S.quick) return S.quick.groups.map(levels => ({ date: S.quick.date, term_id: S.quick.term.id, term_label: S.quick.term.label || S.quick.term.id, levels: levels.slice() }));
-    return C.weekSlots(S.week, S.terms, S.settings);
+    return C.weekSlots(S.week, S.terms, S.settings).filter(sl => !(S.offDays && S.offDays.has(sl.date + '|' + sl.term_id)));
+  }
+  /** Termini tega tedna, ki so v koledarju izklopljeni (en vnos na dan in termin). */
+  function offSlotsForWeek() {
+    if (S.quick || !S.offDays) return [];
+    const seen = new Set();
+    return C.weekSlots(S.week, S.terms, S.settings).filter(sl => {
+      const k = sl.date + '|' + sl.term_id;
+      if (!S.offDays.has(k) || seen.has(k)) return false;
+      seen.add(k); return true;
+    }).map(sl => Object.assign({}, sl, { note: S.offDays.get(sl.date + '|' + sl.term_id) }));
   }
 
   // ---------- Hitri predlog (iz koledarja: ?datum=…&termin=…&hitro=1) ----------
@@ -324,7 +339,7 @@
 
   function proposeWeek() {
     const slots = slotsForWeek();
-    if (!slots.length) { banner('Za ta teden ni tvojih terminov (pon, sre, čet).', true); return; }
+    if (!slots.length) { banner(offSlotsForWeek().length ? 'Vsi tvoji termini tega tedna so v koledarju izklopljeni.' : 'Za ta teden ni tvojih terminov (pon, sre, čet).', true); return; }
     slots.forEach(slot => {
       const key = slotKey(slot.date, slot.levels);
       if (savedFor(slot)) return;
@@ -340,7 +355,8 @@
       view.innerHTML = '<p class="tr-empty">Nimaš dodeljenih terminov (trainer_terms).</p>';
       return;
     }
-    if (!slots.length) { view.innerHTML = '<p class="tr-empty">V tem tednu ni terminov.</p>'; return; }
+    const off = offSlotsForWeek();
+    if (!slots.length && !off.length) { view.innerHTML = '<p class="tr-empty">V tem tednu ni terminov.</p>'; return; }
     // Kartice iz baze (če obstajajo in niso lokalno spremenjene).
     slots.forEach(slot => {
       const key = slotKey(slot.date, slot.levels);
@@ -363,10 +379,16 @@
       warn.innerHTML = '<strong>⚠ Manjka shranjen trening.</strong> ' + missing.map(esc).join(' · ') + '. Potrdi ga, sicer se predlog ob zaprtju strani izgubi.';
       view.appendChild(warn);
     }
-    byDate.forEach((list, date) => {
+    off.forEach(sl => { if (!byDate.has(sl.date)) byDate.set(sl.date, []); });
+    Array.from(byDate.keys()).sort().forEach(date => {
+      const list = byDate.get(date);
       const day = document.createElement('div');
       day.className = 'tr-day';
-      day.innerHTML = `<h2>${DAYS[C.weekday(date)]}, ${fmtDate(date)} <span class="tr-sub">${esc(list[0].term_label)}</span></h2><div class="tr-cards"></div>`;
+      const offHere = off.filter(sl => sl.date === date);
+      const label = (list[0] || offHere[0]).term_label;
+      day.innerHTML = `<h2>${DAYS[C.weekday(date)]}, ${fmtDate(date)} <span class="tr-sub">${esc(label)}</span></h2>` +
+        offHere.map(sl => `<p class="tr-empty">Trening odpade${sl.note ? ' (' + esc(sl.note) + ')' : ''}: termin je v koledarju izklopljen.</p>`).join('') +
+        '<div class="tr-cards"></div>';
       const cards = day.querySelector('.tr-cards');
       list.forEach(slot => cards.appendChild(renderCard(slot)));
       view.appendChild(day);
