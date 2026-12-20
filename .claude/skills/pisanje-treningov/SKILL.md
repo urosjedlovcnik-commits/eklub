@@ -55,6 +55,7 @@ Različica »glavna takoj« (ogrevalna → glavna → 50 RAZP → vaje) je mogo�
 - **Serija vaj mora imeti zapisano tehniko:** `4x50 PL KV 1x 6-3-6 1x SHARK 1`, ne `4x50 PL 1x 6-3-6 1x SHARK 1` (6-3-6 je lahko kravl ali hrbtno). Tehnika pred `1x` ali puščico velja za vse dele za njo.
 - **Hrbtni RRU vedno s položajem roke:** `HV RRU Z` (čaka zgoraj na gladini), `HV RRU OT` (ob telesu), `HV RRU 90°` ali `HV RRU ROTACIJA ZAPESTJA`. Samo `HV RRU` ne.
 - **Noge in RRU ne gresta skupaj:** `HN RRU 90°` ni vaja; ali `HV RRU 90°` ali `HN RZ` / `HN 90°`.
+- **Deska največ v eni seriji vaj v treningu.** Po `4x50 PL N DESKA` ne še `4x50 PL KZ Z DESKO`. Deska je `DESKA`, `Z DESKO`, `ZD` ali `DE`.
 - `V ML PR` je vedno z malimi lopatkami. `PL` se piše pred HN/HV/KN.
 - **Vaje se skoraj vedno (~100 %) plavajo s plavutkami: zapiši `PL`.** Izjeme: prsne vaje in noge (P, PN, PD, PPV, GERMANJA), sculling/POPAJ, male lopatke (`V ML PR`) in kadar je izrecno napisano `BREZ`.
 - Pri novih vajah iz šifranta upoštevaj razdaljo in plavutke (oprema PL / BREZ PL).
@@ -153,6 +154,7 @@ Ocena **8 ali več = zgled**. Če je označen vidik, je zgled samo ta del, sicer
 | 16. 12. 2026 | A | ↻ je večkrat vrnil isto serijo, predlagal šprinte in serije napačne dolžine. Naj da podobno serijo: malo spremenjene vaje, malo preoblikovano; pri vajah skoraj vedno plavutke. | Pravila v poglavju Zamenjava serije (↻), `swapCandidates`. |
 | 16. 12. 2026 | A | Vaja `25 DV 3xsculling 1x D CELI ZAVESLAJ 25 2x DELFIN 2XPRSNO` sta dve potrjeni vaji iz videov. | Plavali so vsakih 50 m eno vajo: `4x50 PL 1x D 3SCULL 1x 2D-2P` (trening in knjižnica); kratice iz šifranta, tudi večbesedne s številko (`D 3Scull`). |
 | 20. 12. 2026 | A | Nova ★ glavna `8x50 ↑K! ↓RAZP` / `4x50 MBK @1'` / `8x50 ↑STIL! ↓RAZP`: `4x50 MBK` ne more biti, ker so tri tehnike. | MBK, MBD, MBP po 50/100: ponovitve deljive s 3 (`badCycle`). |
+| 20. 12. 2026 | A | ↻ je po `4x50 PL N DESKA` ponudil še `4x50 PL KZ Z DESKO`: če so bile noge z desko, ne še ena serija z desko. | Deska največ v eni seriji vaj (`boardTwice`; generator, ↻, ★, opozorilo). |
 
 ## Kaj upošteva generator
 
@@ -173,6 +175,7 @@ Ocena **8 ali več = zgled**. Če je označen vidik, je zgled samo ta del, sicer
 | »Ni mi všeč« zmanjša težo serije (`dislikeFactor`, `feedbackKey`); ↻ ne vrne že zamenjanih (`card.rejected`) | da |
 | ↻: podobna serija (tehnika, oblika, dolžina, PL, različica z eno drugo vajo), glavna iste vrste in brez šprinta v 14 dneh, v ciljnih metrih, ko zmanjka nova ★ (`swapCandidates`) | da |
 | Varovalka: v dnevu shranjen le del treningov, kartica »ni shranjen«, opozorilo pred zaprtjem strani | da |
+| Deska največ v eni seriji vaj (`boardTwice`; generator, ↻, ★, opozorilo) | da |
 | Zamenjava glavne: primerna dolžina, nato nova ★ glavna potrebne dolžine (`mainNeed`, `suggestNewSet` z `meters`), šele nato samodejna dopolnitev (`fitLength`) | da |
 | VB1T samo 4x, 8x …; MBK/MBD/MBP po 50/100 samo 3x, 6x … (`badCycle`; knjižnica, zamenjava, nove ★, opozorilo pri seriji) | da |
 | Posamezna vaja 21 dni in ne dvakrat v treningu (`drillParts`, `recentParts`, `sharedParts`; generator, ↻, ★, opozorilo); prsne `1-2`, `1-3` … in `PV` = `P`; različice (SHARK 1/2/3) v istem treningu kot ista vaja | da |

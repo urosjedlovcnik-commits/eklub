@@ -568,6 +568,7 @@
       rp.forEach(r => { info = (info ? info + ' · ' : '') + `⚠ ${r.part} pred ${r.days} dnevi (vsaj ${lim})`; });
       const sp = C.sharedParts(it.text, card.items.filter(x => x !== it).map(x => x.text));
       if (sp.length) info = (info ? info + ' · ' : '') + `⚠ ${sp.join(', ')} že v drugi seriji tega treninga`;
+      if (it.phase === 'vaje' && C.boardTwice(it.text, card.items.filter(x => x !== it && x.phase === 'vaje').map(x => x.text))) info = (info ? info + ' · ' : '') + '⚠ deska že v drugi seriji vaj';
     }
     if (C.overMaxDistance(it.text, S.settings)) info = (info ? info + ' · ' : '') + `⚠ max razdalja je daljša od ${S.settings.max_distance} m`;
     wrap.innerHTML = `
@@ -736,7 +737,8 @@
       meters: meters || null,
       level: levelKey(card.slot.levels), library: S.library, history: historyExcluding(card.slot), dict: S.dict, drills: S.codes,
       exclude: card.items.map(i => C.fingerprint(i.text)).concat(Array.from(card.rejected || []).map(k => k.slice(k.indexOf('|') + 1))), sprint, only50: !!card.joint && phase === 'glavna', exampleMains: exS.mains, exampleLong: exS.longMains, settings: S.settings, date: card.slot.date,
-      others: card.items.filter((x, j) => j !== idx).map(i => i.text)
+      others: card.items.filter((x, j) => j !== idx).map(i => i.text),
+      othersDrills: card.items.filter((x, j) => j !== idx && x.phase === 'vaje').map(i => i.text)
     });
   }
   function newItem(card, idx, key) {

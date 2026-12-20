@@ -767,6 +767,11 @@
   /** Vaje, ki so v zapisu in tudi v drugih serijah istega treninga. */
   // Različice iste vaje (SHARK 1, SHARK 2, SHARK 3) so v enem treningu ista vaja.
   const drillFamilies = (p) => p.split('/').map(x => x.trim().replace(/^([A-ZČŠŽ]{3,}) \d$/, '$1'));
+  /** Serija z desko (DESKA, Z DESKO, ZD, DE). */
+  const BOARD_RE = /(^|[\s↑↓/(+])(DESKA|DESKO|DESKE|ZD|DE)(?=$|[\s↑↓/)+])/i;
+  function usesBoard(text) { return BOARD_RE.test(String(text || '')); }
+  /** Deska največ v eni seriji vaj v treningu (npr. po `4x50 PL N DESKA` ne še `4x50 PL KZ Z DESKO`). */
+  function boardTwice(text, otherDrillTexts) { return usesBoard(text) && (otherDrillTexts || []).some(usesBoard); }
   function sharedParts(text, others) {
     const mine = drillParts(text);
     if (!mine.length) return [];
@@ -1301,6 +1306,7 @@
       if (isApnea(text) && opts.others && apneaRepeat(opts.others.concat(text), history, level)) continue;
       if (phase === 'glavna' && opts.only50 && !onlyFifties(text)) continue;
       if (unevenSides(text) || badCycle(text)) continue;
+      if (phase === 'vaje' && boardTwice(text, opts.othersDrills || opts.others)) continue;
       if (opts.date && exclusiveTooSoon(text, history, level, opts.date, settings)) continue;
       // Posamezna vaja ne prej kot v 3 tednih in ne že v drugi seriji istega treninga (če se le da).
       if (i < (opts.meters ? 500 : 100) && ((opts.date && recentParts(text, history, level, opts.date, settings).length) || sharedParts(text, opts.others).length)) continue;
@@ -1578,6 +1584,8 @@
       pool = pool.filter(s => { const d = lastUseDays(hist, s.fingerprint, lk, 'ogrevalna', date); return d === null || d >= settings.ogrevalna_repeat_days; });
     }
     if (phase === 'vaje') {
+      const otherDrills = items.filter((i, j) => i.phase === 'vaje' && j !== o.idx).map(i => i.text);
+      pool = pool.filter(s => !boardTwice(s.text, otherDrills));
       const keys = new Set(items.filter((i, j) => i.phase === 'vaje' && j !== o.idx).map(i => drillKey(fingerprint(i.text))));
       const base = pool;
       pool = availableDrills(base, hist, lk, date, settings).filter(s => !keys.has(drillKey(s.fingerprint)));
@@ -1589,6 +1597,7 @@
         const fp0 = fingerprint(ref.text);
         const own = swapVariants([{ phase: 'vaje', levels: [lk], text: ref.text, fingerprint: fp0, meters: ref.meters }], { library: lib, history: hist, level: lk, date, settings, noApnea, noSalto: !!saltoUsed, exclude: Array.from(used), perSet: 4 })
           .filter(s => !keys.has(drillKey(s.fingerprint)) && !pool.some(x => x.fingerprint === s.fingerprint) && !exclusiveConflict(s.text, others, settings) && !(isApnea(s.text) && apneaRepeat(others.concat(s.text), hist, lk)))
+          .filter(s => !boardTwice(s.text, otherDrills))
           .map(s => Object.assign(s, { similar: true }));
         pool = pool.concat(own);
       }
@@ -1799,6 +1808,7 @@
         if (isApnea(v.text) && apneaRepeat(texts().concat(v.text), history, lk)) return true;
         // Ista posamezna vaja (npr. KBD, SHARK 1) ne dvakrat v istem treningu.
         if (sharedParts(v.text, texts()).length) return true;
+        if (boardTwice(v.text, vs.map(x => x.text))) return true;
         keys.add(drillKey(v.fingerprint));
         vs.push(v);
         return true;
@@ -1939,6 +1949,6 @@
     buildDict, parseLine, parseText, toStructure, normalizeText, fingerprint, stripTargets, addTargets, bVariant,
     estimateMinutes, parseTime, formatTime, libraryFromTrainings, generateTraining, arrangeOrder,
     weekSlots, historyFromTraining, historyLevel, lastUseDays, lastDrillDays, drillKey, setFormat, drillDistance, sameDistancePairs,
-    availableDrills, drillWeight, suggestNewSet, onlyFifties, jointStatus, jointLevel, apneaKinds, isApnea, apneaRepeat, apneaPairUsed, weeklyOnceUsed, weekRuleIssues, invalidDrill, needsFins, withFins, needsFins, withFins, lineRole, likeStructure, likeMain, exampleSets, EXAMPLE_MAINS, drillStrokes, splitStrokes, orderDrills, exclusiveConflict, exclusiveTooSoon, lastExclusiveDays, tidyText, unevenSides, badCycle, explainText, drillParts, recentParts, sharedParts, warmKey, feedbackKey, dislikeFactor, swapCandidates, nearestSprintDays, drillSlots, swapVariants,strokeUse, legsWithoutDrills, maxMeters, longestMaxLine, overMaxDistance, isSprintTexts, isSprintMain, addDays, daysBetween, weekday, mulberry32
+    availableDrills, drillWeight, suggestNewSet, onlyFifties, jointStatus, jointLevel, apneaKinds, isApnea, apneaRepeat, apneaPairUsed, weeklyOnceUsed, weekRuleIssues, invalidDrill, needsFins, withFins, needsFins, withFins, lineRole, likeStructure, likeMain, exampleSets, EXAMPLE_MAINS, drillStrokes, splitStrokes, orderDrills, exclusiveConflict, exclusiveTooSoon, lastExclusiveDays, tidyText, unevenSides, badCycle, explainText, drillParts, recentParts, sharedParts, warmKey, feedbackKey, dislikeFactor, swapCandidates, nearestSprintDays, usesBoard, boardTwice, drillSlots, swapVariants,strokeUse, legsWithoutDrills, maxMeters, longestMaxLine, overMaxDistance, isSprintTexts, isSprintMain, addDays, daysBetween, weekday, mulberry32
   };
 });
